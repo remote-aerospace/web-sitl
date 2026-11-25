@@ -14,10 +14,11 @@ import { View, type CameraMode, type CameraWindow } from "./view";
 // Fiskebäck, Gothenburg, facing out over the water. Override with
 // ?lat=..&lon=..&heading=..
 const DEFAULT_HOME = { lat: 57.64333, lon: 11.863096, heading: 250 };
-// SITL rests the aircraft with its centre 10 cm above the ground; start this
-// much higher still so the model (14 cm below its centre at the propeller)
-// clears the ground and the bumps in the 3D tiles' ground.
-const GROUND_CLEARANCE_M = 0.1;
+// SITL puts its ground at the home altitude, and rests the aircraft with its
+// centre 10 cm above that; start this much above the terrain so the model
+// clears the bumps in the 3D tiles' ground, which can sit well above the
+// height sampled at the start point.
+const GROUND_CLEARANCE_M = 1;
 const MODE_BUTTONS = ["FBWA", "LOITER", "CIRCLE", "RTL", "GUIDED", "MANUAL"];
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
