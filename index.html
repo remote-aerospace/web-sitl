@@ -1,0 +1,109 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 Remote Aero AB -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>web-sitl</title>
+  </head>
+  <body>
+    <div id="map"></div>
+    <div id="bigmap" hidden></div>
+
+    <section id="panel">
+      <div class="title">
+        <h1>ArduPlane SITL</h1>
+        <button id="settings" title="Settings" aria-label="Settings" aria-haspopup="menu">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1L11 21h4l.4-2.9c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5L19.4 13zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"
+              transform="translate(-1 0)"
+            />
+          </svg>
+        </button>
+        <menu id="settings-menu" hidden>
+          <li><button data-open="inspector">MAVLink Inspector</button></li>
+          <li><button data-open="params">Parameters</button></li>
+        </menu>
+      </div>
+      <dl id="status"></dl>
+
+      <div class="group">
+        <button id="takeoff" class="primary" title="Takeoff mode, arm, and throw it">Takeoff</button>
+        <button id="arm">Arm</button>
+        <button id="disarm">Disarm</button>
+      </div>
+      <div class="group" id="modes"></div>
+
+      <fieldset>
+        <legend>Sticks (keyboard)</legend>
+        <p class="keys">
+          <kbd>←</kbd><kbd>→</kbd> roll, <kbd>↑</kbd><kbd>↓</kbd> pitch (↑ = nose down),
+          <kbd>A</kbd><kbd>D</kbd> rudder, <kbd>W</kbd><kbd>S</kbd> throttle
+          <span id="stick-throttle">0 %</span>
+        </p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Gimbal</legend>
+        <div class="gimbal">
+          <div class="pan">
+            <button id="gimbal-up" class="up" title="Tilt up" aria-label="Tilt camera up">
+              <svg viewBox="0 0 24 24"><path d="M7.4 15.4 12 10.8l4.6 4.6L18 14l-6-6-6 6z" /></svg>
+            </button>
+            <button id="gimbal-left" class="left" title="Pan left" aria-label="Pan camera left">
+              <svg viewBox="0 0 24 24"><path d="M15.4 16.6 10.8 12l4.6-4.6L14 6l-6 6 6 6z" /></svg>
+            </button>
+            <button id="gimbal-center" class="center" title="Recenter" aria-label="Recenter camera">
+              <svg viewBox="0 0 24 24">
+                <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16z" />
+                <circle cx="12" cy="12" r="5" />
+              </svg>
+            </button>
+            <button id="gimbal-right" class="right" title="Pan right" aria-label="Pan camera right">
+              <svg viewBox="0 0 24 24"><path d="M8.6 16.6 13.2 12 8.6 7.4 10 6l6 6-6 6z" /></svg>
+            </button>
+            <button id="gimbal-down" class="down" title="Tilt down" aria-label="Tilt camera down">
+              <svg viewBox="0 0 24 24"><path d="M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z" /></svg>
+            </button>
+          </div>
+          <div class="zoom-control">
+            <button id="zoom-in" title="Zoom in" aria-label="Zoom camera in">+</button>
+            <button id="zoom-level" title="Reset zoom to 1.0×" aria-label="Reset zoom">1.0×</button>
+            <button id="zoom-out" title="Zoom out" aria-label="Zoom camera out">−</button>
+          </div>
+          <span id="gimbal-angles"></span>
+        </div>
+      </fieldset>
+    </section>
+
+    <!-- Two small windows, each showing one of the views (chase, gimbal,
+         map) that isn't the big one; click one to swap it with the big one. -->
+    <div class="window" id="window-1" title="Show big">
+      <canvas class="copy"></canvas>
+      <span class="label"></span>
+    </div>
+    <div class="window" id="window-2" title="Show big">
+      <canvas class="copy"></canvas>
+      <span class="label"></span>
+    </div>
+    <div id="mapview">
+      <canvas id="minimap-canvas"></canvas>
+      <div class="zoom">
+        <button id="minimap-in" title="Zoom in">+</button>
+        <button id="minimap-out" title="Zoom out">−</button>
+      </div>
+    </div>
+    <canvas id="hud"></canvas>
+    <ol id="log"></ol>
+    <menu id="context-menu" hidden>
+      <li><button data-action="goto">Goto</button></li>
+      <li><button data-action="goto-look">Goto &amp; Look</button></li>
+      <li><button data-action="look">Look</button></li>
+    </menu>
+    <div id="overlay">Loading…</div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

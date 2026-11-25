@@ -1,0 +1,173 @@
+# web-sitl
+
+ArduPlane SITL, a 3D view and a basic ground station, all running in one
+browser tab. Nothing runs on a server: the static files are the whole thing.
+
+- **Autopilot and physics:** ArduPilot's own SITL (ArduPlane with its
+  built-in fixed-wing model, set up as a flying wing with elevons and hand
+  launched), compiled to WebAssembly with ArduPilot's
+  [`wasm` board](https://github.com/ArduPilot/ardupilot/pull/34206). It runs
+  in real time in Web Worker threads.
+- **3D view:** [CesiumJS](https://cesium.com/platform/cesiumjs/) with Google
+  Photorealistic 3D Tiles (with a key, see below) or OpenStreetMap on a flat
+  globe. Three views: a camera chasing the aircraft, its gimbal camera and
+  a north-up 2D map. One is big, the other two are in small windows; click
+  one to swap it with the big one.
+- **Ground station:** a small MAVLink GCS: status, arm and disarm, takeoff,
+  flight modes, a right-click menu on the map to fly somewhere (guided) and/or
+  point the gimbal there (ROI), gimbal tilt/pan buttons, camera zoom,
+  keyboard sticks, status messages and an attitude indicator. The settings
+  button (top right of the panel) opens a MAVLink inspector and a parameter
+  editor.
+- **Gimbal:** a servo gimbal on SERVO9-11, which ArduPilot stabilises and
+  reports itself. The gimbal camera draws what it sees from those angles.
+- **Terrain:** the page answers ArduPilot's terrain requests like a GCS,
+  from the [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)
+  (fetched straight from the browser: they allow it, unlike
+  terrain.ardupilot.org). ArduPlane follows the terrain in every mode, SITL's
+  simulated ground follows the same data, and the status panel and HUD show
+  the height above ground (AGL).
+
+## Run
+
+You need Node.js 20+, Python 3.10+ and git. The first build downloads
+ArduPilot and the Emscripten SDK into `.cache/` (a few GB) and takes a while;
+later builds are incremental.
+
+```sh
+npm install
+npm run build:ardupilot   # ArduPlane -> public/ardupilot/
+npm run dev               # http://localhost:5173
+```
+
+Press **Takeoff** once the GPS and EKF are ready (about 30 s; the status panel
+and log say when): it's thrown, climbs to 60 m and circles. Then
+right-click the map to send it somewhere, or switch modes.
+
+### 3D tiles
+
+Without a key the map is OpenStreetMap on a smooth globe. For Google
+Photorealistic 3D Tiles put one of these in `.env.local`:
+
+```sh
+# A Google Maps Platform key with the Map Tiles API enabled
+VITE_GOOGLE_MAPS_API_KEY=...
+# or a Cesium ion token (Google's tiles through Cesium ion)
+VITE_CESIUM_ION_TOKEN=...
+```
+
+The aircraft starts on the ground under the 3D tiles: the page samples their
+height at the start point and passes it to SITL as the home altitude.
+
+### Start somewhere else
+
+`?lat=..&lon=..&heading=..` picks the start point and the heading the aircraft
+faces (default: Fiskebäck, Gothenburg, facing west-southwest out over the
+water). Pick somewhere with a clear way ahead for the launch: it's thrown,
+so it starts low.
+
+## Controls
+
+| | |
+|---|---|
+| Takeoff | Takeoff mode, arm, and throw it (SITL's hand-launch, on servo 7). Climbs to `TKOFF_ALT` (60 m) and circles there. |
+| Arm / Disarm | Shift-click Disarm to force it in flight. |
+| Modes | FBWA, LOITER, CIRCLE, RTL, GUIDED, MANUAL. |
+| Right-click the map or minimap | **Goto**: fly there (guided, at the current height). **Look**: point the gimbal there. **Goto & Look**: both. |
+| Small windows | Click one to make its view (chase, gimbal or map) the big one. |
+| Map | North up, centred on the aircraft. +/- or the scroll wheel zoom. |
+| Gimbal | Arrows tilt and pan it 5° a click; the centre button returns it to rest (20° down) and clears the ROI. +/− zoom the gimbal camera (narrower field of view); click the level to reset it. |
+| Settings → MAVLink Inspector | Every message type ArduPlane sends, per system and component, with its rate and count; select one for its latest fields. |
+| Settings → Parameters | All parameters by group, searchable, with ArduPilot's descriptions, units, ranges, named values and bitmasks. Changed values are kept in the browser and applied at every start (so reload the page for ones that need a reboot); Reset changes forgets them. |
+| Keyboard | ←/→ roll, ↑/↓ pitch (↑ = nose down), A/D rudder, W/S throttle, sent as RC overrides. They fly the aircraft in FBWA and MANUAL. |
+
+## Hosting
+
+The page needs `SharedArrayBuffer` for SITL's threads, so it must be
+[cross-origin isolated](https://web.dev/articles/cross-origin-isolation-guide):
+serve it with
+
+```
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: credentialless
+```
+
+`npm run dev` and `npm run preview` do. `npm run build` writes a static site
+to `dist/` for any host that can set those headers. Chrome, Edge and Firefox
+support `credentialless`; Safari doesn't yet.
+
+## How it works
+
+```
+ main thread                                    Web Worker threads
+┌──────────────────────────────────────┐       ┌───────────────────────────┐
+│ CesiumJS view ◄── ardupilot_web_state ├───────┤ ArduPlane SITL            │
+│                    (pose, gimbal)     │ wasm  │  ├ flight code            │
+│ GCS (vehicle.ts) ◄─► SERIAL0 ring     │ memory│  ├ plane physics model    │
+│   MAVLink 2 codec   buffers           │       │  └ SERIAL0 = "wasm"       │
+└──────────────────────────────────────┘       └───────────────────────────┘
+```
+
+- `src/sitl.ts` starts ArduPlane (`--serial0 wasm`), writes `src/sitl.parm`
+  into its in-memory filesystem as extra defaults, moves MAVLink bytes
+  through SERIAL0's ring buffers and reads the simulated vehicle each frame.
+- `ardupilot/web-state.patch` adds that last part to ArduPilot:
+  `ardupilot_web_state()` returns the physics model's true position and
+  attitude and the gimbal angles, so the cameras move every frame rather
+  than at MAVLink stream rates.
+- `src/vehicle.ts` is the ground station: it keeps the vehicle's status from
+  MAVLink, asks for the streams it needs, and sends commands and RC
+  overrides.
+- `src/mavlink/` is a minimal MAVLink 2 codec. `messages.ts` is generated
+  from MAVLink's XML definitions by `scripts/gen_mavlink.py` (which
+  `build:ardupilot` reruns), typed, for the messages the GCS uses;
+  `all-messages.ts` has the whole dialect for the inspector (`src/inspector.ts`),
+  loaded when it first opens.
+- `src/params.ts` is the parameter editor; its metadata (`apm.pdef.json`) is
+  generated from ArduPilot's source by `build:ardupilot`, like ArduPilot's
+  docs and ground stations get it.
+- `src/view.ts` draws the aircraft (`src/model.ts`: a flying wing with a
+  fuselage pod, winglets and a pusher propeller, as big as SITL's plane
+  model at 1.88 m span, a glTF made in code), the targets and the cameras. It runs its own render loop: the cameras in the
+  small windows take turns rendering the scene, copied into their canvases,
+  before the big view renders, so all views share one set of tiles.
+  `src/minimap.ts` draws the map from OpenStreetMap tiles on a canvas;
+  `src/hud.ts` draws the attitude indicator.
+- `src/terrain.ts` reads heights from the AWS Terrain Tiles, which
+  `src/vehicle.ts` sends ArduPilot when it asks for terrain data.
+
+### Limits
+
+- ArduPilot can't reboot in a browser (it would `exec` itself): a reboot, for
+  example after some parameter changes, stops it. Reload the page.
+- SITL's ground follows the terrain data (bare earth, ~30 m grid) while the
+  3D tiles also have buildings and trees, so the two differ in places.
+- A servo gimbal's stabilisation is ArduPilot's small-angle approximation, so
+  in steep banks the gimbal camera points off its target by 10-20 degrees.
+- A hidden tab slows its timers, and the GCS with it; SITL keeps flying.
+
+## ArduPilot version
+
+`scripts/build-ardupilot.sh` builds ArduPilot master at the commit in
+`ARDUPILOT_REF` (no release has the wasm board yet) with Emscripten
+`EMSCRIPTEN_VERSION`; set either to build another. Patches in `ardupilot/`
+are applied on top.
+
+## Licence
+
+Copyright (c) 2026 Remote Aero AB. `web-sitl` is released under the MIT
+License: see [LICENSE](LICENSE). Apart from that:
+
+- `ardupilot/*.patch` are changes to ArduPilot and, like ArduPilot, are
+  licensed under the GNU GPL version 3 or later.
+- The built ArduPilot (`public/ardupilot/arduplane.js` and `arduplane.wasm`,
+  made by `npm run build:ardupilot` and not part of this repository) is
+  GPL v3 or later too. If you host it, offer its source as well: ArduPilot
+  at `ARDUPILOT_REF` with `ardupilot/*.patch` applied.
+- `src/mavlink/messages.ts` and `all-messages.ts` are generated from the
+  [MAVLink](https://github.com/mavlink/mavlink) message definitions;
+  MAVLink's generated code is MIT licensed.
+- The map and terrain data are their providers', under their terms, and are
+  credited on the page: Google Photorealistic 3D Tiles (Google Maps Platform
+  terms), OpenStreetMap (© OpenStreetMap contributors, ODbL) and the
+  [AWS Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).

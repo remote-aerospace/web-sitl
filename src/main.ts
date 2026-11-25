@@ -1,0 +1,501 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Remote Aero AB
+
+import "./style.css";
+import { drawHud } from "./hud";
+import { Inspector } from "./inspector";
+import { Minimap } from "./minimap";
+import { ParamEditor, savedParams, savedParamsFile } from "./params";
+import { startSitl, type Home, type Sitl } from "./sitl";
+import { Terrain } from "./terrain";
+import { MODE, Vehicle, type LogLevel } from "./vehicle";
+import { View, type CameraMode, type CameraWindow } from "./view";
+
+// Fiskebäck, Gothenburg, facing out over the water. Override with
+// ?lat=..&lon=..&heading=..
+const DEFAULT_HOME = { lat: 57.64333, lon: 11.863096, heading: 250 };
+// SITL rests the aircraft with its centre 10 cm above the ground; start this
+// much higher still so the model (14 cm below its centre at the propeller)
+// clears the ground and the bumps in the 3D tiles' ground.
+const GROUND_CLEARANCE_M = 0.1;
+const MODE_BUTTONS = ["FBWA", "LOITER", "CIRCLE", "RTL", "GUIDED", "MANUAL"];
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const overlay = $<HTMLDivElement>("overlay");
+const logList = $<HTMLOListElement>("log");
+
+function log(text: string, level: LogLevel = "info"): void {
+  const li = document.createElement("li");
+  li.className = level;
+  const time = document.createElement("time");
+  time.textContent = new Date().toLocaleTimeString();
+  li.append(time, text);
+  logList.append(li);
+  while (logList.children.length > 200) logList.firstChild?.remove();
+  logList.scrollTop = logList.scrollHeight;
+}
+
+function homeFromUrl(): Omit<Home, "alt"> {
+  const q = new URLSearchParams(location.search);
+  /** A number from the URL in [min, max], else the default (with a warning). */
+  const num = (k: string, d: number, min: number, max: number) => {
+    if (!q.has(k)) return d;
+    const v = Number(q.get(k));
+    if (Number.isFinite(v) && v >= min && v <= max) return v;
+    log(`Ignoring ${k}=${q.get(k)}: not a number from ${min} to ${max}`, "warn");
+    return d;
+  };
+  return {
+    // Web Mercator (the map and terrain tiles) stops at about 85 degrees.
+    lat: num("lat", DEFAULT_HOME.lat, -85, 85),
+    lon: num("lon", DEFAULT_HOME.lon, -180, 180),
+    heading: num("heading", DEFAULT_HOME.heading, 0, 360),
+  };
+}
+
+/**
+ * The terrain row: ArduPilot's terrain blocks (with a progress bar while
+ * some are pending), the tiles this page is downloading to answer its
+ * requests, and any download errors.
+ */
+function terrainStatus(vehicle: Vehicle, terrain: Terrain | null): HTMLElement {
+  const s = vehicle.status;
+  const dd = document.createElement("dd");
+  if (terrain === null) {
+    dd.className = "warn";
+    dd.textContent = "no data: flat ground";
+    return dd;
+  }
+  const total = s.terrainLoaded + s.terrainPending;
+  const parts: string[] = [];
+  if (total === 0) parts.push(s.connected ? "waiting for ArduPlane" : "-");
+  else if (s.terrainPending > 0) parts.push(`${s.terrainLoaded} of ${total} blocks`);
+  else parts.push(`${s.terrainLoaded} blocks loaded`);
+  if (terrain.downloading > 0) {
+    parts.push(`downloading ${terrain.downloading} tile${terrain.downloading === 1 ? "" : "s"}`);
+  }
+  dd.textContent = parts.join(", ");
+  dd.title =
+    `ArduPlane: ${s.terrainLoaded} blocks loaded, ${s.terrainPending} pending. ` +
+    `This page: ${s.terrainSent} blocks sent, ${terrain.downloaded} tiles downloaded` +
+    (terrain.failures ? `, ${terrain.failures} failed (${terrain.lastError})` : "");
+  if (terrain.failures > 0) {
+    const err = document.createElement("div");
+    err.className = "warn";
+    err.textContent = `${terrain.failures} tile download${terrain.failures === 1 ? "" : "s"} failed`;
+    dd.append(err);
+  }
+  if (s.terrainPending > 0 || terrain.downloading > 0) {
+    const bar = document.createElement("progress");
+    // Indeterminate while only downloading.
+    if (total > 0 && s.terrainPending > 0) {
+      bar.max = total;
+      bar.value = s.terrainLoaded;
+    }
+    dd.append(bar);
+  }
+  return dd;
+}
+
+function renderStatus(vehicle: Vehicle, terrain: Terrain | null): void {
+  const s = vehicle.status;
+  const rows: [string, string, string?][] = [
+    ["Link", s.connected ? "connected" : "waiting…"],
+    ["Mode", s.mode],
+    ["State", s.armed ? "ARMED" : "disarmed", s.armed ? "armed" : undefined],
+    ["GPS", `${s.gps}, ${s.satellites} sats`],
+    ["Battery", s.batteryVolts === null ? "-" : `${s.batteryVolts.toFixed(1)} V`],
+    ["Altitude", `${s.altitudeRel.toFixed(1)} m above home`],
+    ["AGL", s.agl === null ? "-" : `${s.agl.toFixed(1)} m`],
+    ["Airspeed", `${s.airspeed.toFixed(1)} m/s`],
+    ["Groundspeed", `${s.groundspeed.toFixed(1)} m/s`],
+    ["Climb", `${s.climb.toFixed(1)} m/s`],
+    ["Throttle", `${s.throttle} %`],
+    ["To target", s.waypointDistance === null ? "-" : `${s.waypointDistance} m`],
+  ];
+  const dl = $<HTMLDListElement>("status");
+  const items = rows.flatMap(([k, v, cls]) => {
+    const dt = document.createElement("dt");
+    dt.textContent = k;
+    const dd = document.createElement("dd");
+    dd.textContent = v;
+    if (cls) dd.className = cls;
+    return [dt, dd];
+  });
+  // After AGL.
+  const terrainLabel = document.createElement("dt");
+  terrainLabel.textContent = "Terrain";
+  const agl = rows.findIndex(([k]) => k === "AGL");
+  items.splice((agl + 1) * 2, 0, terrainLabel, terrainStatus(vehicle, terrain));
+  dl.replaceChildren(...items);
+}
+
+function bindUi(
+  vehicle: Vehicle,
+  view: View,
+  minimap: Minimap,
+  groundAt: (lat: number, lon: number) => number,
+  currentGimbal: () => { pitch: number; yaw: number } | null,
+): void {
+  $("takeoff").onclick = () => void vehicle.takeoff();
+  $("arm").onclick = () => vehicle.arm();
+  $("disarm").onclick = (e) => vehicle.disarm((e as MouseEvent).shiftKey);
+  const modes = $("modes");
+  for (const mode of MODE_BUTTONS) {
+    if (MODE[mode] === undefined) continue;
+    const b = document.createElement("button");
+    b.textContent = mode;
+    b.onclick = () => vehicle.setMode(mode);
+    modes.append(b);
+  }
+
+  // Right-clicking the 3D view or the minimap offers Goto (guided, at the
+  // current height), Look (point the gimbal there) or both. Heights are the
+  // 3D view's.
+  const menu = $<HTMLMenuElement>("context-menu");
+  let place: { lat: number; lon: number; height: number } | null = null;
+  const showMenu = (lat: number, lon: number, height: number, x: number, y: number) => {
+    place = { lat, lon, height };
+    menu.hidden = false;
+    const w = menu.offsetWidth;
+    const h = menu.offsetHeight;
+    menu.style.left = `${Math.min(x, innerWidth - w - 4)}px`;
+    menu.style.top = `${Math.min(y, innerHeight - h - 4)}px`;
+  };
+  const hideMenu = () => {
+    menu.hidden = true;
+  };
+  const where = (p: { lat: number; lon: number }) => `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`;
+  const goto = (p: { lat: number; lon: number; height: number }) => {
+    vehicle.flyTo(p.lat, p.lon);
+    view.showTarget(p.lat, p.lon, p.height);
+    minimap.target = { lat: p.lat, lon: p.lon };
+  };
+  const look = (p: { lat: number; lon: number; height: number }) => {
+    vehicle.lookAt(p.lat, p.lon, p.height - view.altOffset);
+    view.showRoi(p.lat, p.lon, p.height);
+    minimap.roi = { lat: p.lat, lon: p.lon };
+  };
+  menu.addEventListener("click", (e) => {
+    const action = (e.target as HTMLElement).closest("button")?.dataset.action;
+    if (!action || place === null) return;
+    if (action !== "look") goto(place);
+    if (action !== "goto") look(place);
+    log(
+      action === "goto"
+        ? `Flying to ${where(place)}`
+        : action === "look"
+          ? `Pointing the gimbal at ${where(place)}`
+          : `Flying to and pointing the gimbal at ${where(place)}`,
+    );
+    hideMenu();
+  });
+  window.addEventListener("pointerdown", (e) => {
+    if (!menu.contains(e.target as Node)) hideMenu();
+  });
+  window.addEventListener("keydown", (e) => e.key === "Escape" && hideMenu());
+  view.onContextMenu(showMenu);
+  minimap.onContextMenu = (lat, lon, x, y) => showMenu(lat, lon, groundAt(lat, lon), x, y);
+  // Not also a click on the window around the map (which would swap it).
+  $("minimap-in").onclick = (e) => {
+    e.stopPropagation();
+    minimap.setZoom(minimap.zoom + 1);
+  };
+  $("minimap-out").onclick = (e) => {
+    e.stopPropagation();
+    minimap.setZoom(minimap.zoom - 1);
+  };
+
+  // Arrows step the gimbal 5 degrees, the centre button
+  // returns it to its rest pose (and drops any point of interest), and zoom
+  // steps through the gimbal camera's levels.
+  const PAN_STEP = 5;
+  const ZOOM_STEP = 0.5;
+  const ZOOM_MAX = 10;
+  const REST = { pitch: -20, yaw: 0 };
+  const LIMITS = { pitchMin: -90, pitchMax: 30, yawMin: -180, yawMax: 180 };
+  let aim = { ...REST };
+  const angles = $("gimbal-angles");
+  const showAim = () => {
+    angles.innerHTML = `tilt ${aim.pitch}°<br />pan ${aim.yaw}°`;
+  };
+  const move = (dPitch: number, dYaw: number) => {
+    // After pointing at a place, step from where the gimbal is now.
+    if (minimap.roi !== null) {
+      const g = currentGimbal();
+      if (g) aim = { pitch: Math.round(g.pitch), yaw: Math.round(g.yaw) };
+    }
+    aim = {
+      pitch: Math.max(LIMITS.pitchMin, Math.min(LIMITS.pitchMax, aim.pitch + dPitch)),
+      yaw: Math.max(LIMITS.yawMin, Math.min(LIMITS.yawMax, aim.yaw + dYaw)),
+    };
+    view.hideRoi();
+    minimap.roi = null;
+    vehicle.pointGimbal(aim.pitch, aim.yaw);
+    showAim();
+  };
+  $("gimbal-up").onclick = () => move(PAN_STEP, 0);
+  $("gimbal-down").onclick = () => move(-PAN_STEP, 0);
+  $("gimbal-left").onclick = () => move(0, -PAN_STEP);
+  $("gimbal-right").onclick = () => move(0, PAN_STEP);
+  $("gimbal-center").onclick = () => {
+    aim = { ...REST };
+    view.hideRoi();
+    minimap.roi = null;
+    vehicle.clearLookAt();
+    vehicle.pointGimbal(aim.pitch, aim.yaw);
+    showAim();
+  };
+  showAim();
+
+  const zoomIn = $<HTMLButtonElement>("zoom-in");
+  const zoomOut = $<HTMLButtonElement>("zoom-out");
+  const zoomLevel = $<HTMLButtonElement>("zoom-level");
+  const setZoom = (z: number) => {
+    view.zoom = Math.max(1, Math.min(ZOOM_MAX, z));
+    zoomLevel.textContent = `${view.zoom.toFixed(1)}×`;
+    zoomIn.disabled = view.zoom >= ZOOM_MAX;
+    zoomOut.disabled = view.zoom <= 1;
+  };
+  zoomIn.onclick = () => setZoom(view.zoom + ZOOM_STEP);
+  zoomOut.onclick = () => setZoom(view.zoom - ZOOM_STEP);
+  zoomLevel.onclick = () => setZoom(1);
+  setZoom(1);
+}
+
+type ViewName = CameraMode | "map";
+const VIEW_LABELS: Record<ViewName, string> = { chase: "Chase", gimbal: "Gimbal", map: "Map" };
+
+/**
+ * Three views (chase camera, gimbal camera and the 2D map): one big, the
+ * other two in the small windows. Clicking a window swaps its view with the
+ * big one.
+ */
+class Layout {
+  main: ViewName = "chase";
+  private windows: { el: HTMLElement; canvas: HTMLCanvasElement; label: HTMLElement; view: ViewName }[];
+
+  constructor(private minimap: Minimap) {
+    const views: ViewName[] = ["gimbal", "map"];
+    this.windows = ["window-1", "window-2"].map((id, i) => {
+      const el = $(id);
+      return {
+        el,
+        canvas: el.querySelector("canvas.copy") as HTMLCanvasElement,
+        label: el.querySelector(".label") as HTMLElement,
+        view: views[i],
+      };
+    });
+    this.windows.forEach((w, i) => {
+      w.el.addEventListener("click", () => this.swap(i));
+      w.el.addEventListener("contextmenu", (e) => e.preventDefault());
+    });
+    this.apply();
+  }
+
+  private swap(i: number): void {
+    const w = this.windows[i];
+    [this.main, w.view] = [w.view, this.main];
+    this.apply();
+  }
+
+  private apply(): void {
+    const mapview = $("mapview");
+    const bigmap = $("bigmap");
+    bigmap.hidden = this.main !== "map";
+    if (this.main === "map") bigmap.append(mapview);
+    for (const w of this.windows) {
+      w.label.textContent = VIEW_LABELS[w.view];
+      w.canvas.hidden = w.view === "map";
+      if (w.view === "map") w.el.insertBefore(mapview, w.label);
+    }
+    this.minimap.setZoom(this.minimap.zoom); // redraw at its new size
+  }
+
+  /** The camera in the big view, or null while the map is. */
+  get mainCamera(): CameraMode | null {
+    return this.main === "map" ? null : this.main;
+  }
+
+  get cameraWindows(): CameraWindow[] {
+    return this.windows
+      .filter((w) => w.view !== "map")
+      .map((w) => ({ mode: w.view as CameraMode, canvas: w.canvas }));
+  }
+}
+
+/** The settings button's menu: the MAVLink inspector and the parameter editor. */
+function bindSettings(vehicle: Vehicle): void {
+  const button = $("settings");
+  const menu = $<HTMLMenuElement>("settings-menu");
+  const tools: Record<string, { toggle(): void }> = {
+    inspector: new Inspector(vehicle),
+    params: new ParamEditor(vehicle),
+  };
+  button.onclick = (e) => {
+    e.stopPropagation();
+    menu.hidden = !menu.hidden;
+  };
+  menu.onclick = (e) => {
+    const tool = (e.target as HTMLElement).closest("button")?.dataset.open;
+    if (tool) tools[tool].toggle();
+    menu.hidden = true;
+  };
+  window.addEventListener("pointerdown", (e) => {
+    if (!menu.contains(e.target as Node) && e.target !== button && !button.contains(e.target as Node)) menu.hidden = true;
+  });
+}
+
+/** Flies with the keyboard through the vehicle's RC overrides. */
+function bindKeyboard(vehicle: Vehicle): void {
+  const held = new Set<string>();
+  const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "a", "d", "w", "s"];
+  // Not while typing in a text box or choosing in a dropdown.
+  const typing = (e: KeyboardEvent) =>
+    (e.target instanceof HTMLInputElement && e.target.type !== "range" && e.target.type !== "checkbox") ||
+    e.target instanceof HTMLSelectElement ||
+    e.target instanceof HTMLTextAreaElement;
+  window.addEventListener("keydown", (e) => {
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (!keys.includes(k) || typing(e)) return;
+    held.add(k);
+    e.preventDefault();
+  });
+  window.addEventListener("keyup", (e) => held.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key));
+  window.addEventListener("blur", () => held.clear());
+  const throttleLabel = $("stick-throttle");
+  const dt = 0.05;
+  // Sticks move towards the held keys (and back to centre) over ~0.25 s;
+  // throttle moves while W/S is held and stays put.
+  const towards = (v: number, target: number) => v + Math.max(-dt * 4, Math.min(dt * 4, target - v));
+  setInterval(() => {
+    const axis = (neg: string, pos: string) => (held.has(pos) ? 1 : 0) - (held.has(neg) ? 1 : 0);
+    const s = vehicle.sticks;
+    s.roll = towards(s.roll, axis("ArrowLeft", "ArrowRight"));
+    s.pitch = towards(s.pitch, axis("ArrowUp", "ArrowDown"));
+    s.yaw = towards(s.yaw, axis("a", "d"));
+    s.throttle = Math.max(0, Math.min(1, s.throttle + axis("s", "w") * dt * 0.5));
+    throttleLabel.textContent = `${Math.round(s.throttle * 100)} %`;
+  }, dt * 1000);
+  setInterval(() => vehicle.sendSticks(), 100);
+}
+
+async function main(): Promise<void> {
+  if (!crossOriginIsolated) {
+    overlay.textContent =
+      "This page needs cross-origin isolation (COOP/COEP headers) for SharedArrayBuffer. " +
+      "Run it with `npm run dev` or `npm run preview`.";
+    return;
+  }
+  const home = homeFromUrl();
+  const view = new View($("map"));
+  if (import.meta.env.DEV) Object.assign(window, { webSitl: { view } });
+  overlay.textContent = "Loading the map…";
+  const { groundAlt, warning } = await view.load(
+    {
+      googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY,
+      cesiumIonToken: import.meta.env.VITE_CESIUM_ION_TOKEN,
+    },
+    home.lat,
+    home.lon,
+  );
+  await view.addAircraft();
+
+  // SITL's altitudes are above mean sea level, from the terrain data (which
+  // its simulated ground follows); the 3D view's are its own (3D tiles:
+  // above the ellipsoid). Draw SITL shifted so that the start point's
+  // terrain height lands on the view's ground there.
+  const terrain = new Terrain();
+  let terrainHome = 0;
+  let terrainOk = true;
+  overlay.textContent = "Loading terrain…";
+  try {
+    terrainHome = await terrain.elevationAsync(home.lat, home.lon);
+  } catch (e) {
+    terrainOk = false;
+    console.warn(e);
+  }
+  view.altOffset = groundAlt - terrainHome;
+  const homeAlt = terrainHome + GROUND_CLEARANCE_M;
+  overlay.textContent = "Starting ArduPlane…";
+  let sitl: Sitl;
+  try {
+    sitl = await startSitl({ ...home, alt: homeAlt }, (line) => console.debug("[ardupilot]", line), savedParamsFile());
+  } catch (e) {
+    overlay.textContent = `ArduPlane failed to start: ${e}`;
+    throw e;
+  }
+  overlay.hidden = true;
+  if (warning) log(warning, "warn");
+  const changed = Object.keys(savedParams()).length;
+  if (changed) log(`${changed} parameter${changed === 1 ? "" : "s"} changed in the editor applied`);
+  if (!terrainOk) log("No terrain data (AWS Terrain Tiles unreachable): flat ground", "warn");
+  log(`ArduPlane started at ${home.lat.toFixed(5)}, ${home.lon.toFixed(5)}, ground ${terrainHome.toFixed(1)} m above sea level`);
+
+  const vehicle = new Vehicle((frame) => sitl.write(frame), log, terrainOk ? terrain : null);
+  const minimap = new Minimap($("minimap-canvas"));
+  minimap.home = home;
+  // Terrain height at a place (above sea level); the start's until its tile is in, or without terrain.
+  const terrainAt = (lat: number, lon: number) => (terrainOk ? terrain.elevation(lat, lon) : undefined) ?? terrainHome;
+  // A place's ground in the 3D view's heights, for the minimap (whose places have no height).
+  const groundAt = (lat: number, lon: number) => terrainAt(lat, lon) + view.altOffset;
+  bindUi(vehicle, view, minimap, groundAt, () => {
+    try {
+      return sitl.state()?.gimbal ?? null;
+    } catch {
+      return null;
+    }
+  });
+  bindKeyboard(vehicle);
+  bindSettings(vehicle);
+  if (import.meta.env.DEV) Object.assign(window, { webSitl: { view, vehicle, sitl } });
+
+  let alive = true;
+  const stop = (e: unknown) => {
+    if (!alive) return;
+    alive = false;
+    console.error(e);
+    overlay.textContent = "ArduPlane stopped (it can't reboot in a browser). Reload the page to restart it.";
+    overlay.hidden = false;
+  };
+  setInterval(() => {
+    if (!alive) return;
+    try {
+      vehicle.receive(sitl.read());
+    } catch (e) {
+      stop(e);
+    }
+  }, 10);
+  setInterval(() => alive && vehicle.tick(), 1000);
+  setInterval(() => renderStatus(vehicle, terrainOk ? terrain : null), 250);
+
+  const hud = $<HTMLCanvasElement>("hud");
+  // Our own render loop from here on: View.render draws the big view and
+  // the small windows' cameras from the same scene.
+  view.viewer.useDefaultRenderLoop = false;
+  const layout = new Layout(minimap);
+  const frame = () => {
+    requestAnimationFrame(frame);
+    let state = null;
+    if (alive) {
+      try {
+        state = sitl.state();
+      } catch (e) {
+        stop(e);
+      }
+    }
+    view.render(state, layout.mainCamera, layout.cameraWindows);
+    if (state === null) return;
+    minimap.update({ lat: state.lat, lon: state.lon }, state.yaw);
+    drawHud(hud, {
+      roll: state.roll,
+      pitch: state.pitch,
+      heading: state.yaw,
+      airspeed: state.airspeed,
+      altitude: state.alt - terrainAt(state.lat, state.lon),
+    });
+  };
+  requestAnimationFrame(frame);
+}
+
+void main();

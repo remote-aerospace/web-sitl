@@ -1,0 +1,100 @@
+diff --git a/libraries/AP_HAL_SITL/HAL_SITL_Class.cpp b/libraries/AP_HAL_SITL/HAL_SITL_Class.cpp
+index 00f02a3..3f88d79 100644
+--- a/libraries/AP_HAL_SITL/HAL_SITL_Class.cpp
++++ b/libraries/AP_HAL_SITL/HAL_SITL_Class.cpp
+@@ -358,3 +358,9 @@ AP_HAL::HAL& AP_HAL::get_HAL_mutable() {
+ }
+ 
+ #endif  // CONFIG_HAL_BOARD == HAL_BOARD_SITL
++
++#if HAL_SITL_WASM_ENABLED
++// Keep WebState.cpp's export, which nothing else references, in the link.
++extern "C" int ardupilot_web_state(double *out);
++__attribute__((used)) static int (*const web_state_export)(double *) = ardupilot_web_state;
++#endif
+diff --git a/libraries/AP_HAL_SITL/WebState.cpp b/libraries/AP_HAL_SITL/WebState.cpp
+new file mode 100644
+index 0000000..20896fc
+--- /dev/null
++++ b/libraries/AP_HAL_SITL/WebState.cpp
+@@ -0,0 +1,80 @@
++/*
++   Copyright (c) 2026 Remote Aero AB
++
++   This program is free software: you can redistribute it and/or modify
++   it under the terms of the GNU General Public License as published by
++   the Free Software Foundation, either version 3 of the License, or
++   (at your option) any later version.
++
++   This program is distributed in the hope that it will be useful,
++   but WITHOUT ANY WARRANTY; without even the implied warranty of
++   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++   GNU General Public License for more details.
++
++   You should have received a copy of the GNU General Public License
++   along with this program.  If not, see <http://www.gnu.org/licenses/>.
++ */
++/*
++  For browser hosts of the wasm board: the simulated vehicle's true state,
++  for drawing it (and what its gimbal camera sees) every frame, which
++  MAVLink at its stream rates is too coarse for.
++ */
++#include <AP_HAL/AP_HAL.h>
++
++#if CONFIG_HAL_BOARD == HAL_BOARD_SITL && HAL_SITL_WASM_ENABLED
++
++#include <emscripten/emscripten.h>
++#include <SITL/SITL.h>
++#include <AP_Mount/AP_Mount.h>
++
++extern "C" {
++
++/*
++  Fill out[16] and return the number of values written (0 before the
++  simulation is set up):
++   0 time_boot_ms
++   1 latitude deg, 2 longitude deg, 3 altitude m
++   4 roll, 5 pitch, 6 yaw deg (vehicle, NED)
++   7 gimbal roll, 8 gimbal pitch, 9 gimbal yaw deg, relative to the vehicle
++  10 1 if the gimbal angles are valid, else 0
++  11 airspeed m/s, 12 north, 13 east, 14 down speed m/s
++  15 throttle 0..1
++  A read racing a simulation step may mix two steps: fine for drawing.
++ */
++EMSCRIPTEN_KEEPALIVE int ardupilot_web_state(double *out)
++{
++    SITL::SIM *sitl = AP::sitl();
++    if (sitl == nullptr) {
++        return 0;
++    }
++    const SITL::sitl_fdm &s = sitl->state;
++    out[0] = AP_HAL::millis();
++    out[1] = s.latitude;
++    out[2] = s.longitude;
++    out[3] = s.altitude;
++    out[4] = s.rollDeg;
++    out[5] = s.pitchDeg;
++    out[6] = s.yawDeg;
++    float roll = 0, pitch = 0, yaw = 0;
++    bool mount_ok = false;
++#if HAL_MOUNT_ENABLED
++    AP_Mount *mount = AP::mount();
++    if (mount != nullptr) {
++        mount_ok = mount->get_attitude_euler(0, roll, pitch, yaw);
++    }
++#endif
++    out[7] = roll;
++    out[8] = pitch;
++    out[9] = yaw;
++    out[10] = mount_ok ? 1 : 0;
++    out[11] = s.airspeed;
++    out[12] = s.speedN;
++    out[13] = s.speedE;
++    out[14] = s.speedD;
++    out[15] = sitl->throttle;
++    return 16;
++}
++
++}  // extern "C"
++
++#endif

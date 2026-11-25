@@ -1,0 +1,28 @@
+{
+  "name": "web-sitl",
+  "private": true,
+  "version": "0.1.0",
+  "description": "ArduPlane SITL, a 3D view and a basic ground station, all in the browser",
+  "license": "MIT",
+  "author": "Remote Aero AB",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/remote-aerospace/web-sitl.git"
+  },
+  "type": "module",
+  "scripts": {
+    "build:ardupilot": "scripts/build-ardupilot.sh",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "cesium": "^1.146.0"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.3",
+    "vite": "^8.0.16",
+    "vite-plugin-cesium": "^1.2.23"
+  }
+}

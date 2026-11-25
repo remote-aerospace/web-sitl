@@ -1,0 +1,8 @@
+node_modules/
+dist/
+# ArduPilot and Emscripten checkouts, and the ArduPilot build output
+.cache/
+public/ardupilot/
+# Map keys (see README)
+.env*.local
+.DS_Store

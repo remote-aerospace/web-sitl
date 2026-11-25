@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Remote Aero AB
+#
+# Loaded after ArduPilot's own SITL plane defaults (models/plane.parm).
+
+# A flying wing: elevons on SERVO1/2 (as ArduPilot's own SITL elevon
+# setup, Tools/autotest/default_params/plane-elevons.parm) and no rudder.
+SERVO1_FUNCTION 78
+SERVO2_FUNCTION 77
+SERVO1_REVERSED 1
+SERVO2_REVERSED 1
+SERVO4_FUNCTION 0
+
+# Hand launch: SITL's launcher pushes the plane forward for 0.4 s when
+# servo 7 goes high; takeoff mode starts the motor once it feels the throw.
+TKOFF_THR_MINACC 3
+
+# A servo gimbal on SERVO9-11 (roll, pitch, yaw), which ArduPilot stabilises
+# and reports itself. Rests 20 degrees down; roll +-45, pitch 30 up to 90
+# down, yaw all round.
+MNT1_TYPE 1
+MNT1_DEFLT_MODE 1
+MNT1_NEUTRAL_X 0
+MNT1_NEUTRAL_Y -20
+MNT1_NEUTRAL_Z 0
+MNT1_ROLL_MIN -45
+MNT1_ROLL_MAX 45
+MNT1_PITCH_MIN -90
+MNT1_PITCH_MAX 30
+MNT1_YAW_MIN -180
+MNT1_YAW_MAX 180
+SERVO9_FUNCTION 8
+SERVO10_FUNCTION 7
+SERVO11_FUNCTION 6
+
+# Terrain following in every mode, with terrain data at 30 m spacing from
+# the page (src/terrain.ts, as a GCS would send it). SITL's simulated ground
+# follows the same data (SIM_TERRAIN, on by default).
+TERRAIN_ENABLE 1
+TERRAIN_FOLLOW 1
+TERRAIN_SPACING 30
+
+# Takeoff mode climbs to this height above home, then loiters.
+TKOFF_ALT 60
+
+# The page sends RC overrides (keyboard sticks), but a hidden tab's timers
+# slow down; don't fail safe on the RC going quiet.
+THR_FAILSAFE 0
+
+# No dataflash logs: they would only fill the browser's memory.
+LOG_BACKEND_TYPE 0
