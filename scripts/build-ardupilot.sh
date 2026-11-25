@@ -56,6 +56,8 @@ export PATH="$CACHE/venv/bin:$PATH"
 
 echo "== waf"
 cd "$AP"
+# On a fresh checkout ./waf only fetches this submodule and exits.
+git submodule update -q --init modules/waf
 ./waf configure --board wasm >/dev/null
 ./waf plane
 

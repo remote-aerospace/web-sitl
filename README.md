@@ -44,6 +44,20 @@ Press **Takeoff** once the GPS and EKF are ready (about 30 s; the status panel
 and log say when): it's thrown, climbs to 60 m and circles. Then
 right-click the map to send it somewhere, or switch modes.
 
+### Docker
+
+The `Dockerfile` builds everything from source (ArduPlane included) and
+serves the static files with nginx on port 80, with the cross-origin
+isolation headers SITL needs. The map keys go in as build args:
+
+```sh
+docker build --build-arg VITE_CESIUM_ION_TOKEN=... -t web-sitl .
+docker run -p 8080:80 web-sitl   # http://localhost:8080
+```
+
+Browsers only allow the WebAssembly threads on a secure origin, so serve it
+over HTTPS (or localhost).
+
 ### 3D tiles
 
 Without a key the map is OpenStreetMap on a smooth globe. For Google
