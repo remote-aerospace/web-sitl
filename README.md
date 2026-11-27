@@ -47,8 +47,8 @@ right-click the map to send it somewhere, or switch modes.
 ### Docker
 
 The `Dockerfile` builds everything from source (ArduPlane included) and
-serves the static files with nginx on port 80, with the cross-origin
-isolation headers SITL needs. The map keys go in as build args:
+serves the static files with nginx on port 80. The map keys go in as build
+args:
 
 ```sh
 docker build --build-arg VITE_CESIUM_ION_TOKEN=... -t web-sitl .
@@ -97,18 +97,24 @@ so it starts low.
 
 ## Hosting
 
+`npm run build` writes a static site to `dist/` that any static host can
+serve, as long as it's over HTTPS (or localhost).
+
 The page needs `SharedArrayBuffer` for SITL's threads, so it must be
-[cross-origin isolated](https://web.dev/articles/cross-origin-isolation-guide):
-serve it with
+[cross-origin isolated](https://web.dev/articles/cross-origin-isolation-guide),
+which normally takes two response headers. Most static hosts can't set
+them, so a service worker (`public/coi-sw.js`, registered by
+`src/isolation.ts`) adds them instead:
 
 ```
 Cross-Origin-Opener-Policy: same-origin
 Cross-Origin-Embedder-Policy: credentialless
 ```
 
-`npm run dev` and `npm run preview` do. `npm run build` writes a static site
-to `dist/` for any host that can set those headers. Chrome, Edge and Firefox
-support `credentialless`; Safari doesn't yet.
+It only takes effect from the next load, so the first visit reloads once.
+It needs a browser that allows service workers (not private browsing in
+some) and supports `credentialless`: Chrome, Edge and Firefox do, Safari
+doesn't yet.
 
 ## How it works
 
