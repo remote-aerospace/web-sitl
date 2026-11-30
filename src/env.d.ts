@@ -14,3 +14,6 @@ declare module "*.parm?raw" {
   const content: string;
   export default content;
 }
+
+/** The git commit the site was built from, or "" if unknown. */
+declare const __COMMIT__: string;

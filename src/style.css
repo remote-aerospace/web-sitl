@@ -582,6 +582,42 @@ button:disabled:hover {
   min-width: 0;
 }
 
+/* About. */
+#about {
+  width: min(560px, calc(100vw - 32px));
+  height: auto;
+  max-height: calc(100vh - 32px);
+}
+
+.about {
+  overflow-y: auto;
+  padding: 4px 16px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.about h3 {
+  margin: 14px 0 4px;
+  font-size: 13px;
+}
+
+.about ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.about li + li {
+  margin-top: 4px;
+}
+
+.about a {
+  color: #8ab4f8;
+}
+
+.about .note {
+  color: #9aa0a6;
+}
+
 /* MAVLink inspector. */
 .inspector-list {
   width: 300px;

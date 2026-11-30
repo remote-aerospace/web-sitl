@@ -207,7 +207,10 @@ License: see [LICENSE](LICENSE). Apart from that:
   at `ARDUPILOT_REF` with `ardupilot/*.patch` applied. The build puts
   ArduPilot's licence (`COPYING.txt`), the patches and a `SOURCE.txt` saying
   where the rest is next to it in `public/ardupilot/`, and the page links to
-  them in its credits.
+  them in its credits and in Settings → About.
+- CesiumJS is Apache 2.0 licensed; the build puts its licence (with those of
+  the libraries it includes) in `licenses/cesium.txt`, next to web-sitl's own
+  in `licenses/web-sitl.txt`, and About links to both.
 - `src/mavlink/messages.ts` and `all-messages.ts` are generated from the
   [MAVLink](https://github.com/mavlink/mavlink) message definitions;
   MAVLink's generated code is MIT licensed.
