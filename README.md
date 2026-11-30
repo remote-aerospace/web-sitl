@@ -183,7 +183,10 @@ License: see [LICENSE](LICENSE). Apart from that:
 - The built ArduPilot (`public/ardupilot/arduplane.js` and `arduplane.wasm`,
   made by `npm run build:ardupilot` and not part of this repository) is
   GPL v3 or later too. If you host it, offer its source as well: ArduPilot
-  at `ARDUPILOT_REF` with `ardupilot/*.patch` applied.
+  at `ARDUPILOT_REF` with `ardupilot/*.patch` applied. The build puts
+  ArduPilot's licence (`COPYING.txt`), the patches and a `SOURCE.txt` saying
+  where the rest is next to it in `public/ardupilot/`, and the page links to
+  them in its credits.
 - `src/mavlink/messages.ts` and `all-messages.ts` are generated from the
   [MAVLink](https://github.com/mavlink/mavlink) message definitions;
   MAVLink's generated code is MIT licensed.

@@ -117,6 +117,15 @@ export class View {
         'Terrain heights: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank">AWS Terrain Tiles</a>',
       ),
     );
+    // ArduPilot's licence and source, which the build puts next to it.
+    const ap = new URL("ardupilot/", new URL(import.meta.env.BASE_URL, location.href)).href;
+    this.viewer.creditDisplay.addStaticCredit(
+      new Credit(
+        `Autopilot: <a href="https://ardupilot.org" target="_blank">ArduPilot</a>, ` +
+          `<a href="${ap}COPYING.txt" target="_blank">GPL v3+</a>, ` +
+          `<a href="${ap}SOURCE.txt" target="_blank">source</a>`,
+      ),
+    );
     // The cameras follow the aircraft: no mouse camera control.
     scene.screenSpaceCameraController.enableInputs = false;
     const marker = (color: string) =>
