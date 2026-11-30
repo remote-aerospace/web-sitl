@@ -3,6 +3,10 @@
 ArduPlane SITL, a 3D view and a basic ground station, all running in one
 browser tab. Nothing runs on a server: the static files are the whole thing.
 
+**Try it: <https://remote-aerospace.github.io/web-sitl/>** (Chrome, Edge or
+Firefox). It's built from `main` and deployed by
+`.github/workflows/pages.yml`.
+
 - **Autopilot and physics:** ArduPilot's own SITL (ArduPlane with its
   built-in fixed-wing model, set up as a flying wing with elevons and hand
   launched), compiled to WebAssembly with ArduPilot's
@@ -104,8 +108,10 @@ so it starts low.
 
 `npm run build` writes a static site to `dist/` that any static host can
 serve, as long as it's over HTTPS (or localhost). It expects to be at the
-root of its site; for a subpath, such as GitHub Pages' `/web-sitl/`, build
-with `npm run build -- --base=/web-sitl/`. If your host lets you set headers,
+root of its site; to serve it from any path, such as GitHub Pages'
+`/web-sitl/`, build it with relative URLs: `npm run build -- --base=./`.
+(An absolute base like `--base=/web-sitl/` doesn't work: vite-plugin-cesium
+then copies Cesium's files to the wrong place.) If your host lets you set headers,
 send `Cache-Control: no-cache` for everything but `assets/` (whose file
 names change with their contents), as `docker/nginx.conf` does, so that
 browsers don't mix old and new files after an update.
@@ -122,6 +128,10 @@ Cross-Origin-Embedder-Policy: credentialless
 ```
 
 It only takes effect from the next load, so the first visit reloads once.
+It also has the browser check with the server for a newer version of every
+file outside `assets/` (whose names change with their contents), so after
+an update hosts that let browsers cache files for a while, like GitHub
+Pages, never serve an old `index.html` or `arduplane.js` alongside new files.
 It needs a browser that allows service workers (not private browsing in
 some) and supports `credentialless`: Chrome, Edge and Firefox do, Safari
 doesn't yet.
