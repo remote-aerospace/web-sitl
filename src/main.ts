@@ -6,7 +6,7 @@ import { drawHud } from "./hud";
 import { Inspector } from "./inspector";
 import { ensureIsolated } from "./isolation";
 import { Minimap } from "./minimap";
-import { ParamEditor, savedParams, savedParamsFile } from "./params";
+import { clearSavedParams, ParamEditor, savedParams, savedParamsFile } from "./params";
 import { startSitl, type Home, type Sitl } from "./sitl";
 import { Terrain } from "./terrain";
 import { MODE, Vehicle, type LogLevel } from "./vehicle";
@@ -382,7 +382,31 @@ function bindKeyboard(vehicle: Vehicle): void {
   setInterval(() => vehicle.sendSticks(), 100);
 }
 
+/**
+ * Under the overlay's message: if parameters changed in the editor are
+ * applied at start (and so might be why ArduPlane stopped), a button that
+ * forgets them and reloads, since the overlay covers the editor.
+ */
+function offerParamReset(): void {
+  const changed = Object.keys(savedParams()).length;
+  if (!changed) return;
+  const button = document.createElement("button");
+  button.textContent = `Forget ${changed} changed parameter${changed === 1 ? "" : "s"} and reload`;
+  button.onclick = () => {
+    clearSavedParams();
+    location.reload();
+  };
+  overlay.append(button);
+}
+
 async function main(): Promise<void> {
+  // ?reset forgets the parameters changed in the editor.
+  const url = new URL(location.href);
+  if (url.searchParams.has("reset")) {
+    clearSavedParams();
+    url.searchParams.delete("reset");
+    history.replaceState(null, "", url);
+  }
   if (!(await ensureIsolated())) {
     overlay.textContent =
       "SITL needs SharedArrayBuffer, which needs a cross-origin isolated page, and this " +
@@ -426,6 +450,7 @@ async function main(): Promise<void> {
     sitl = await startSitl({ ...home, alt: homeAlt }, (line) => console.debug("[ardupilot]", line), savedParamsFile());
   } catch (e) {
     overlay.textContent = `ArduPlane failed to start: ${e}`;
+    offerParamReset();
     throw e;
   }
   overlay.hidden = true;
@@ -459,6 +484,7 @@ async function main(): Promise<void> {
     alive = false;
     console.error(e);
     overlay.textContent = "ArduPlane stopped (it can't reboot in a browser). Reload the page to restart it.";
+    offerParamReset();
     overlay.hidden = false;
   };
   setInterval(() => {

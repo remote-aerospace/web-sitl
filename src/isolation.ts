@@ -15,6 +15,12 @@ const RELOADED = "web-sitl-isolation-reload";
  * without COEP credentialless, e.g. Safari), and never if it's reloading.
  */
 export async function ensureIsolated(): Promise<boolean> {
+  // The dev server sends the headers itself (vite.config.ts): drop a service
+  // worker that an earlier version registered here.
+  if (import.meta.env.DEV) {
+    await unregisterServiceWorker();
+    return crossOriginIsolated;
+  }
   if (crossOriginIsolated) {
     store((s) => s.removeItem(RELOADED));
     return true;
@@ -38,6 +44,16 @@ export async function ensureIsolated(): Promise<boolean> {
   if (store((s) => s.setItem(RELOADED, "1")) === undefined) return false;
   location.reload();
   return new Promise(() => {});
+}
+
+async function unregisterServiceWorker(): Promise<void> {
+  try {
+    for (const r of (await navigator.serviceWorker?.getRegistrations()) ?? []) {
+      if (r.active?.scriptURL.endsWith("/coi-sw.js")) await r.unregister();
+    }
+  } catch {
+    // No service workers here: nothing to drop.
+  }
 }
 
 /** Runs f on sessionStorage; undefined if that's unavailable. */

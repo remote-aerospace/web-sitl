@@ -62,9 +62,16 @@ export interface Sitl {
 
 /**
  * Starts SITL at home. ArduPilot aborts its thread to reboot (a browser
- * can't exec), after which every call here throws: start a new one.
+ * can't exec), after which read() and state() throw: start a new one.
  */
 export async function startSitl(home: Home, log: (line: string) => void, extraParams = ""): Promise<Sitl> {
+  let stopped = false;
+  // An abort in SITL's thread doesn't make calls from this one throw (they
+  // still read its memory), but Emscripten reports it on SITL's output.
+  const output = (line: string) => {
+    if (line.startsWith("Aborted(")) stopped = true;
+    log(line);
+  };
   const url = new URL("ardupilot/arduplane.js", new URL(import.meta.env.BASE_URL, location.href));
   const { default: createModule } = (await import(/* @vite-ignore */ url.href)) as {
     default: CreateModule;
@@ -96,8 +103,8 @@ export async function startSitl(home: Home, log: (line: string) => void, extraPa
         m.FS.writeFile("/web.parm", `${params}\n${extraParams}\n`);
       },
     ],
-    print: log,
-    printErr: log,
+    print: output,
+    printErr: output,
   });
 
   const malloc = module.cwrap("ardupilot_malloc", "number", ["number"]);
@@ -113,7 +120,6 @@ export async function startSitl(home: Home, log: (line: string) => void, extraPa
   const stateBuf = malloc(STATE_LENGTH * 8);
   const queue: Uint8Array[] = [];
   let queued = 0;
-  let stopped = false;
 
   /** Calls into SITL; once one throws (SITL aborted), every later one does too. */
   const call = <T>(f: () => T): T => {

@@ -32,10 +32,16 @@ const ALL = "All";
 /** Values changed in the editor, to apply at the next start. */
 export function savedParams(): Record<string, number> {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
+    const v: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
+    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, number>) : {};
   } catch {
     return {};
   }
+}
+
+/** Forgets the values changed in the editor. */
+export function clearSavedParams(): void {
+  saveParams({});
 }
 
 function saveParams(params: Record<string, number>): void {

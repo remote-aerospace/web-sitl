@@ -93,6 +93,10 @@ export class Minimap {
     if (img === undefined) {
       img = new Image();
       img.onload = () => this.draw();
+      // Forget a failed tile so that it's fetched again when next drawn.
+      img.onerror = () => {
+        if (this.tiles.get(key) === img) this.tiles.delete(key);
+      };
       img.src = TILE_URL(z, wrapped, y);
       this.tiles.set(key, img);
       if (this.tiles.size > 300) {

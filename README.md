@@ -30,7 +30,7 @@ browser tab. Nothing runs on a server: the static files are the whole thing.
 
 ## Run
 
-You need Node.js 20+, Python 3.10+ and git. The first build downloads
+You need Node.js 22.17+, Python 3.10+ and git. The first build downloads
 ArduPilot and the Emscripten SDK into `.cache/` (a few GB) and takes a while;
 later builds are incremental.
 
@@ -70,6 +70,11 @@ VITE_GOOGLE_MAPS_API_KEY=...
 VITE_CESIUM_ION_TOKEN=...
 ```
 
+The keys end up in the JavaScript bundle, where anyone can read them, so
+restrict them before you host the page: limit the Google key to the Map
+Tiles API and to your site's address (HTTP referrers), and give the Cesium
+ion token only the `assets:read` scope and your site's URL.
+
 The aircraft starts on the ground under the 3D tiles: the page samples their
 height at the start point and passes it to SITL as the home altitude.
 
@@ -92,13 +97,18 @@ so it starts low.
 | Map | North up, centred on the aircraft. +/- or the scroll wheel zoom. |
 | Gimbal | Arrows tilt and pan it 5° a click; the centre button returns it to rest (20° down) and clears the ROI. +/− zoom the gimbal camera (narrower field of view); click the level to reset it. |
 | Settings → MAVLink Inspector | Every message type ArduPlane sends, per system and component, with its rate and count; select one for its latest fields. |
-| Settings → Parameters | All parameters by group, searchable, with ArduPilot's descriptions, units, ranges, named values and bitmasks. Changed values are kept in the browser and applied at every start (so reload the page for ones that need a reboot); Reset changes forgets them. |
+| Settings → Parameters | All parameters by group, searchable, with ArduPilot's descriptions, units, ranges, named values and bitmasks. Changed values are kept in the browser and applied at every start (so reload the page for ones that need a reboot); Reset changes forgets them, as does opening the page with `?reset`. |
 | Keyboard | ←/→ roll, ↑/↓ pitch (↑ = nose down), A/D rudder, W/S throttle, sent as RC overrides. They fly the aircraft in FBWA and MANUAL. |
 
 ## Hosting
 
 `npm run build` writes a static site to `dist/` that any static host can
-serve, as long as it's over HTTPS (or localhost).
+serve, as long as it's over HTTPS (or localhost). It expects to be at the
+root of its site; for a subpath, such as GitHub Pages' `/web-sitl/`, build
+with `npm run build -- --base=/web-sitl/`. If your host lets you set headers,
+send `Cache-Control: no-cache` for everything but `assets/` (whose file
+names change with their contents), as `docker/nginx.conf` does, so that
+browsers don't mix old and new files after an update.
 
 The page needs `SharedArrayBuffer` for SITL's threads, so it must be
 [cross-origin isolated](https://web.dev/articles/cross-origin-isolation-guide),
@@ -170,7 +180,8 @@ doesn't yet.
 
 `scripts/build-ardupilot.sh` builds ArduPilot master at the commit in
 `ARDUPILOT_REF` (no release has the wasm board yet) with Emscripten
-`EMSCRIPTEN_VERSION`; set either to build another. Patches in `ardupilot/`
+`EMSCRIPTEN_VERSION`; set either to build another (`ARDUPILOT_REF` can be a
+commit, branch or tag). Patches in `ardupilot/`
 are applied on top.
 
 ## Licence
