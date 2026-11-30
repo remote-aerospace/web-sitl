@@ -90,6 +90,15 @@ scripts/build-ardupilot.sh in web-sitl with Emscripten $EMSCRIPTEN_VERSION:
   https://github.com/remote-aerospace/web-sitl
 EOF
 
+echo "== Lua examples"
+# ArduPilot's example scripts, for the script editor's Examples menu, with
+# an index of their names. GPL like the rest of public/ardupilot/.
+mkdir -p "$OUT/scripts"
+cp "$AP"/libraries/AP_Scripting/examples/*.lua "$OUT/scripts/"
+(cd "$OUT/scripts" && ls -1 ./*.lua | sed 's|^\./||' | python3 -c \
+    'import json, sys; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))') \
+    >"$OUT/scripts/index.json"
+
 echo "== parameter metadata"
 # The parameter editor's names, descriptions, units, ranges and values, as
 # ArduPilot's own docs and ground stations get them (apm.pdef.json).

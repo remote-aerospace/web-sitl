@@ -8,9 +8,13 @@ import { Inspector } from "./inspector";
 import { ensureIsolated } from "./isolation";
 import { Minimap } from "./minimap";
 import { clearSavedParams, ParamEditor, savedParams, savedParamsFile } from "./params";
+import { disableAllScripts, startupScriptFiles } from "./scripts";
 import { startSitl, type Home, type Sitl } from "./sitl";
 import { Terrain } from "./terrain";
 import { MODE, Vehicle, type LogLevel } from "./vehicle";
+
+/** Messages kept for the script editor's console until it is first opened. */
+const SCRIPT_BACKLOG = 200;
 import { View, type CameraMode, type CameraWindow } from "./view";
 
 // Fiskebäck, Gothenburg, facing out over the water. Override with
@@ -325,13 +329,34 @@ class Layout {
   }
 }
 
-/** The settings button's menu: the MAVLink inspector, the parameter editor and About. */
-function bindSettings(vehicle: Vehicle): void {
+/** The settings button's menu: the MAVLink inspector, the parameter editor, the script editor and About. */
+function bindSettings(vehicle: Vehicle, sitl: Sitl): void {
   const button = $("settings");
   const menu = $<HTMLMenuElement>("settings-menu");
+  // The script editor loads when first opened; until then keep the
+  // messages its console would have shown.
+  const backlog: [string, LogLevel, Date][] = [];
+  const collect = (text: string, level: LogLevel) => {
+    backlog.push([text, level, new Date()]);
+    if (backlog.length > SCRIPT_BACKLOG) backlog.shift();
+  };
+  vehicle.textListeners.add(collect);
+  let scripts: Promise<{ toggle(): void }> | null = null;
   const tools: Record<string, { toggle(): void }> = {
     inspector: new Inspector(vehicle),
     params: new ParamEditor(vehicle),
+    scripts: {
+      toggle() {
+        scripts ??= import("./script-editor").then(({ ScriptEditor }) => {
+          vehicle.textListeners.delete(collect);
+          return new ScriptEditor(vehicle, sitl, backlog);
+        });
+        scripts.then((editor) => editor.toggle()).catch((e) => {
+          scripts = null;
+          log(`Couldn't load the script editor: ${e}`, "error");
+        });
+      },
+    },
     about: new About(),
   };
   button.onclick = (e) => {
@@ -352,11 +377,12 @@ function bindSettings(vehicle: Vehicle): void {
 function bindKeyboard(vehicle: Vehicle): void {
   const held = new Set<string>();
   const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "w", "s"];
-  // Not while typing in a text box or choosing in a dropdown.
+  // Not while typing in a text box (or the script editor) or choosing in a dropdown.
   const typing = (e: KeyboardEvent) =>
     (e.target instanceof HTMLInputElement && e.target.type !== "range" && e.target.type !== "checkbox") ||
     e.target instanceof HTMLSelectElement ||
-    e.target instanceof HTMLTextAreaElement;
+    e.target instanceof HTMLTextAreaElement ||
+    (e.target instanceof HTMLElement && e.target.isContentEditable);
   window.addEventListener("keydown", (e) => {
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (!keys.includes(k) || typing(e)) return;
@@ -382,20 +408,32 @@ function bindKeyboard(vehicle: Vehicle): void {
 }
 
 /**
- * Under the overlay's message: if parameters changed in the editor are
- * applied at start (and so might be why ArduPlane stopped), a button that
- * forgets them and reloads, since the overlay covers the editor.
+ * Under the overlay's message: if parameters changed in the editor or Lua
+ * scripts are applied at start (and so might be why ArduPlane stopped),
+ * buttons that forget the parameters or disable the scripts and reload,
+ * since the overlay covers the editors.
  */
 function offerParamReset(): void {
   const changed = Object.keys(savedParams()).length;
-  if (!changed) return;
-  const button = document.createElement("button");
-  button.textContent = `Forget ${changed} changed parameter${changed === 1 ? "" : "s"} and reload`;
-  button.onclick = () => {
-    clearSavedParams();
-    location.reload();
-  };
-  overlay.append(button);
+  if (changed) {
+    const button = document.createElement("button");
+    button.textContent = `Forget ${changed} changed parameter${changed === 1 ? "" : "s"} and reload`;
+    button.onclick = () => {
+      clearSavedParams();
+      location.reload();
+    };
+    overlay.append(button);
+  }
+  const scripts = Object.keys(startupScriptFiles()).length;
+  if (scripts) {
+    const button = document.createElement("button");
+    button.textContent = `Disable ${scripts} Lua script${scripts === 1 ? "" : "s"} and reload`;
+    button.onclick = () => {
+      disableAllScripts();
+      location.reload();
+    };
+    overlay.append(button);
+  }
 }
 
 /** The controls help stays open or closed across reloads. */
@@ -460,7 +498,12 @@ async function main(): Promise<void> {
   overlay.textContent = "Starting ArduPlane…";
   let sitl: Sitl;
   try {
-    sitl = await startSitl({ ...home, alt: homeAlt }, (line) => console.debug("[ardupilot]", line), savedParamsFile());
+    sitl = await startSitl(
+      { ...home, alt: homeAlt },
+      (line) => console.debug("[ardupilot]", line),
+      savedParamsFile(),
+      startupScriptFiles(),
+    );
   } catch (e) {
     overlay.textContent = `ArduPlane failed to start: ${e}`;
     offerParamReset();
@@ -470,6 +513,8 @@ async function main(): Promise<void> {
   if (warning) log(warning, "warn");
   const changed = Object.keys(savedParams()).length;
   if (changed) log(`${changed} parameter${changed === 1 ? "" : "s"} changed in the editor applied`);
+  const scripts = Object.keys(startupScriptFiles());
+  if (scripts.length) log(`Lua scripts loaded at start: ${scripts.join(", ")}`);
   if (!terrainOk) log("No terrain data (AWS Terrain Tiles unreachable): flat ground", "warn");
   log(`ArduPlane started at ${home.lat.toFixed(5)}, ${home.lon.toFixed(5)}, ground ${terrainHome.toFixed(1)} m above sea level`);
 
@@ -488,7 +533,7 @@ async function main(): Promise<void> {
     }
   });
   bindKeyboard(vehicle);
-  bindSettings(vehicle);
+  bindSettings(vehicle, sitl);
   if (import.meta.env.DEV) Object.assign(window, { webSitl: { view, vehicle, sitl } });
 
   let alive = true;

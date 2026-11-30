@@ -24,6 +24,8 @@ const LICENSES: Record<string, string> = {
   "licenses/web-sitl.txt": "LICENSE",
   // Apache 2.0, followed by the notices of the libraries Cesium includes.
   "licenses/cesium.txt": "node_modules/cesium/LICENSE.md",
+  // MIT. The CodeMirror packages and the small libraries they use share it.
+  "licenses/codemirror.txt": "node_modules/@codemirror/view/LICENSE",
 };
 
 function licenses(): Plugin {

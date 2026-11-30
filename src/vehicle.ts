@@ -23,6 +23,8 @@ const MISSING_PARAMS_BATCH = 10;
 /** The servo output that fires SITL's launcher. */
 const LAUNCH_SERVO = 7;
 const MISSING_PARAMS_TIMEOUT_MS = 500;
+/** STATUSTEXT's text length; longer texts come in chunks. */
+const STATUSTEXT_CHUNK = 50;
 
 const MAV_CMD = {
   DO_SET_MODE: 176,
@@ -33,7 +35,12 @@ const MAV_CMD = {
   COMPONENT_ARM_DISARM: 400,
   SET_MESSAGE_INTERVAL: 511,
   DO_GIMBAL_MANAGER_PITCHYAW: 1000,
+  SCRIPTING: 42701,
 } as const;
+
+/** MAV_CMD_SCRIPTING's param1 (SCRIPTING_CMD). */
+const SCRIPTING_CMD_STOP = 2;
+const SCRIPTING_CMD_STOP_AND_RESTART = 3;
 
 /** ArduPlane flight modes (custom_mode). */
 export const PLANE_MODES: Record<number, string> = {
@@ -147,6 +154,10 @@ export class Vehicle {
   paramCount = 0;
   /** Called with each PARAM_VALUE. */
   readonly paramListeners = new Set<(p: Param) => void>();
+  /** Called with each STATUSTEXT, chunks joined (the script editor's console). */
+  readonly textListeners = new Set<(text: string, level: LogLevel) => void>();
+  /** A long STATUSTEXT's chunks so far. */
+  private chunks: { id: number; severity: number; text: string } | null = null;
 
   constructor(
     private send: (frame: Uint8Array) => void,
@@ -281,8 +292,16 @@ export class Vehicle {
       }
       case "STATUSTEXT": {
         const m = msg.message as Messages["STATUSTEXT"];
-        // MAV_SEVERITY: 0-3 error, 4 warning, 5+ info.
-        this.log(m.text, m.severity <= 3 ? "error" : m.severity === 4 ? "warn" : "info");
+        // Texts longer than one message come in 50-character chunks with
+        // the same nonzero id; the last is shorter (maybe empty).
+        if (this.chunks !== null && this.chunks.id !== m.id) this.flushText();
+        if (m.id === 0) {
+          this.showText(m.text, m.severity);
+        } else {
+          this.chunks ??= { id: m.id, severity: m.severity, text: "" };
+          this.chunks.text += m.text;
+          if (m.text.length < STATUSTEXT_CHUNK) this.flushText();
+        }
         break;
       }
       case "COMMAND_ACK": {
@@ -333,6 +352,20 @@ export class Vehicle {
       });
       this.status.terrainSent++;
     }
+  }
+
+  private flushText(): void {
+    if (this.chunks === null) return;
+    const { text, severity } = this.chunks;
+    this.chunks = null;
+    this.showText(text, severity);
+  }
+
+  private showText(text: string, severity: number): void {
+    // MAV_SEVERITY: 0-3 error, 4 warning, 5+ info.
+    const level: LogLevel = severity <= 3 ? "error" : severity === 4 ? "warn" : "info";
+    this.log(text, level);
+    for (const l of this.textListeners) l(text, level);
   }
 
   private sendMessage<N extends keyof Messages>(name: N, message: Partial<Messages[N]>): void {
@@ -523,5 +556,15 @@ export class Vehicle {
   /** Gimbal pitch (up positive) and yaw (right positive, from the nose), degrees. */
   pointGimbal(pitch: number, yaw: number): void {
     this.command(MAV_CMD.DO_GIMBAL_MANAGER_PITCHYAW, [pitch, yaw, NaN, NaN, 0, 0, 0]);
+  }
+
+  /** Stops all Lua scripts and loads them again from the scripts directory. */
+  restartScripts(): void {
+    this.command(MAV_CMD.SCRIPTING, [SCRIPTING_CMD_STOP_AND_RESTART]);
+  }
+
+  /** Stops all Lua scripts (until restartScripts). */
+  stopScripts(): void {
+    this.command(MAV_CMD.SCRIPTING, [SCRIPTING_CMD_STOP]);
   }
 }
