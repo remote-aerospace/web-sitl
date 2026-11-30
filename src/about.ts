@@ -40,6 +40,8 @@ export class About {
         <li>${link("https://cesium.com/platform/cesiumjs/", "CesiumJS")}, under the
           ${link(local("licenses/cesium.txt"), "Apache License 2.0")} (with the
           licences of the libraries it includes).</li>
+        <li>${link("https://codemirror.net", "CodeMirror")}, for the Lua script editor,
+          under the ${link(local("licenses/codemirror.txt"), "MIT License")}.</li>
         <li>Code generated from the ${link("https://mavlink.io", "MAVLink")} message
           definitions, under the
           ${link("https://github.com/mavlink/mavlink/blob/master/COPYING", "MIT License")}.</li>
