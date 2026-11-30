@@ -4,6 +4,7 @@
 import "./style.css";
 import { drawHud } from "./hud";
 import { Inspector } from "./inspector";
+import { ensureIsolated } from "./isolation";
 import { Minimap } from "./minimap";
 import { ParamEditor, savedParams, savedParamsFile } from "./params";
 import { startSitl, type Home, type Sitl } from "./sitl";
@@ -382,10 +383,11 @@ function bindKeyboard(vehicle: Vehicle): void {
 }
 
 async function main(): Promise<void> {
-  if (!crossOriginIsolated) {
+  if (!(await ensureIsolated())) {
     overlay.textContent =
-      "This page needs cross-origin isolation (COOP/COEP headers) for SharedArrayBuffer. " +
-      "Run it with `npm run dev` or `npm run preview`.";
+      "SITL needs SharedArrayBuffer, which needs a cross-origin isolated page, and this " +
+      "browser didn't allow it: it needs service workers (not private browsing, and HTTPS or " +
+      "localhost) and COEP credentialless (Chrome, Edge or Firefox; not Safari yet).";
     return;
   }
   const home = homeFromUrl();
