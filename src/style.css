@@ -9,9 +9,10 @@
   --ok: #4cd07d;
   --warn: #ffcc4d;
   --error: #ff6b6b;
-  /* The strip along the bottom kept clear for the map credits. */
+  /* The strip along the bottom kept clear for the map credits. The UI above
+     it may cover its top 4px: the Cesium logo's transparent margin. */
   --credits: 28px;
-  --bottom: calc(12px + var(--credits));
+  --bottom: calc(var(--credits) - 4px);
   color-scheme: dark;
   font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
 }
