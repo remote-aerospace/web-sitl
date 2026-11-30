@@ -24,8 +24,6 @@ import {
   Model,
   OpenStreetMapImageryProvider,
   PerspectiveFrustum,
-  ScreenSpaceEventHandler,
-  ScreenSpaceEventType,
   Transforms,
   Viewer,
   type Cesium3DTileset,
@@ -235,32 +233,26 @@ export class View {
   }
 
   /**
-   * Calls back with the place right-clicked (lat, lon, height) and where on
-   * the page (client x, y), for a context menu.
+   * Calls back with the place clicked in the big view (lat, lon, height).
    */
-  onContextMenu(handler: (lat: number, lon: number, height: number, x: number, y: number) => void): void {
+  onClick(handler: (lat: number, lon: number, height: number) => void): void {
     const canvas = this.viewer.scene.canvas;
-    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-    const events = new ScreenSpaceEventHandler(canvas);
-    events.setInputAction((e: { position: Cartesian2 }) => {
+    const at = (x: number, y: number) => {
       const scene = this.viewer.scene;
+      const rect = canvas.getBoundingClientRect();
+      const position = new Cartesian2(x - rect.left, y - rect.top);
       let picked: Cartesian3 | undefined;
-      if (scene.pickPositionSupported) picked = scene.pickPosition(e.position);
+      if (scene.pickPositionSupported) picked = scene.pickPosition(position);
       if (picked === undefined) {
-        const ray = this.viewer.camera.getPickRay(e.position);
+        const ray = this.viewer.camera.getPickRay(position);
         if (ray) picked = scene.globe.pick(ray, scene);
       }
       if (picked === undefined) return;
       const c = Cartographic.fromCartesian(picked);
-      const rect = canvas.getBoundingClientRect();
-      handler(
-        CesiumMath.toDegrees(c.latitude),
-        CesiumMath.toDegrees(c.longitude),
-        c.height,
-        rect.left + e.position.x,
-        rect.top + e.position.y,
-      );
-    }, ScreenSpaceEventType.RIGHT_CLICK);
+      handler(CesiumMath.toDegrees(c.latitude), CesiumMath.toDegrees(c.longitude), c.height);
+    };
+    canvas.addEventListener("click", (e) => at(e.clientX, e.clientY));
+    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   }
 
   /** A camera pose: where it is, where it looks and its field of view. */

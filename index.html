@@ -4,16 +4,30 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <title>web-sitl</title>
+    <!-- Linked here, not imported from the script, so the page is styled
+         before the script has loaded. -->
+    <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
     <div id="map"></div>
     <div id="bigmap" hidden></div>
 
+    <!-- On touch and small screens: one line of status over the view, which
+         opens the panel; the panel is then a drawer. -->
+    <div id="bar">
+      <button id="bar-open" title="Open the panel" aria-label="Open the panel" aria-controls="panel">
+        <svg viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z" /></svg>
+      </button>
+      <span id="bar-status"></span>
+      <button id="bar-takeoff" class="primary" hidden>Takeoff</button>
+    </div>
+
     <section id="panel">
       <div class="title">
         <h1>ArduPlane SITL</h1>
+        <button id="panel-close" title="Close" aria-label="Close the panel">×</button>
         <button id="settings" title="Settings" aria-label="Settings" aria-haspopup="menu">
           <svg viewBox="0 0 24 24">
             <path
@@ -72,15 +86,29 @@
 
       <details id="controls" class="controls" open>
         <summary>Controls</summary>
-        <dl class="keys">
+        <dl class="keys touch">
+          <dt>Left stick</dt>
+          <dd>Throttle <span class="stick-throttle">0 %</span></dd>
+          <dt>Right stick</dt>
+          <dd>Roll and pitch (up = nose down)</dd>
+          <dt>Tap chase or map</dt>
+          <dd>Fly there</dd>
+          <dt>Tap gimbal view</dt>
+          <dd>Point the gimbal there</dd>
+          <dt>Small views</dt>
+          <dd>Tap to swap with the big one</dd>
+        </dl>
+        <dl class="keys desk">
           <dt><kbd>←</kbd><kbd>→</kbd></dt>
           <dd>Roll</dd>
           <dt><kbd>↑</kbd><kbd>↓</kbd></dt>
           <dd>Pitch (↑ = nose down)</dd>
           <dt><kbd>W</kbd><kbd>S</kbd></dt>
-          <dd>Throttle <span id="stick-throttle">0 %</span></dd>
-          <dt class="mouse">Right click</dt>
-          <dd>Goto and Look</dd>
+          <dd>Throttle <span class="stick-throttle">0 %</span></dd>
+          <dt class="mouse">Click chase or map</dt>
+          <dd>Fly there</dd>
+          <dt class="mouse">Click gimbal view</dt>
+          <dd>Point the gimbal there</dd>
         </dl>
       </details>
     </section>
@@ -103,12 +131,14 @@
       </div>
     </div>
     <canvas id="hud"></canvas>
+    <div class="stick" id="stick-left" aria-label="Throttle stick">
+      <span class="knob"></span>
+      <span class="value"></span>
+    </div>
+    <div class="stick" id="stick-right" aria-label="Roll and pitch stick">
+      <span class="knob"></span>
+    </div>
     <ol id="log"></ol>
-    <menu id="context-menu" hidden>
-      <li><button data-action="goto">Goto</button></li>
-      <li><button data-action="goto-look">Goto &amp; Look</button></li>
-      <li><button data-action="look">Look</button></li>
-    </menu>
     <div id="overlay">Loading…</div>
 
     <script type="module" src="/src/main.ts"></script>

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Remote Aero AB
 
-import "./style.css";
 import { About } from "./about";
 import { drawHud } from "./hud";
 import { Inspector } from "./inspector";
@@ -11,6 +10,8 @@ import { clearSavedParams, ParamEditor, savedParams, savedParamsFile } from "./p
 import { disableAllScripts, startupScriptFiles } from "./scripts";
 import { startSitl, type Home, type Sitl } from "./sitl";
 import { Terrain } from "./terrain";
+import { StateInterpolator } from "./interpolate";
+import { TouchSticks } from "./sticks";
 import { MODE, Vehicle, type LogLevel } from "./vehicle";
 
 /** Messages kept for the script editor's console until it is first opened. */
@@ -26,6 +27,11 @@ const DEFAULT_HOME = { lat: 57.64333, lon: 11.863096, heading: 250 };
 // height sampled at the start point.
 const GROUND_CLEARANCE_M = 1;
 const MODE_BUTTONS = ["FBWA", "LOITER", "CIRCLE", "RTL", "GUIDED", "MANUAL"];
+
+// Touch screens and small windows get the compact layout: a status bar, the
+// panel as a drawer, a minimal HUD and on-screen sticks. The same query is in
+// style.css.
+const COMPACT = matchMedia("(pointer: coarse), (max-width: 760px), (max-height: 520px)");
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const overlay = $<HTMLDivElement>("overlay");
@@ -124,6 +130,23 @@ function renderStatus(vehicle: Vehicle, terrain: Terrain | null): void {
   items.splice((agl + 1) * 2, 0, terrainLabel, terrainStatus(vehicle, terrain));
   dl.replaceChildren(...items);
 
+  // The compact layout's one line: what's not fine, then mode and state.
+  const bar: [string, string?][] = [];
+  if (!s.connected) bar.push(["waiting…", "warn"]);
+  bar.push([s.mode], s.armed ? ["ARMED", "armed"] : ["disarmed"]);
+  bar.push([`${s.satellites} sats`, ["3D fix", "DGPS", "RTK float", "RTK fixed"].includes(s.gps) ? undefined : "warn"]);
+  if (s.batteryVolts !== null) bar.push([`${s.batteryVolts.toFixed(1)} V`]);
+  if (s.waypointDistance !== null) bar.push([`→ ${s.waypointDistance} m`]);
+  $("bar-status").replaceChildren(
+    ...bar.map(([text, cls]) => {
+      const span = document.createElement("span");
+      span.textContent = text;
+      if (cls) span.className = cls;
+      return span;
+    }),
+  );
+  $("bar-takeoff").hidden = s.armed || !s.connected;
+
   // Takeoff is for the ground: hidden once armed (flying, or being thrown).
   // Arm and Disarm only when they'd do something; the current mode lit up.
   $("takeoff").hidden = s.armed;
@@ -139,9 +162,11 @@ function bindUi(
   view: View,
   minimap: Minimap,
   groundAt: (lat: number, lon: number) => number,
+  bigView: () => ViewName,
   currentGimbal: () => { pitch: number; yaw: number } | null,
 ): void {
   $("takeoff").onclick = () => void vehicle.takeoff();
+  $("bar-takeoff").onclick = () => void vehicle.takeoff();
   $("arm").onclick = () => vehicle.arm();
   $("disarm").onclick = (e) => vehicle.disarm((e as MouseEvent).shiftKey);
   const modes = $("modes");
@@ -154,53 +179,40 @@ function bindUi(
     modes.append(b);
   }
 
-  // Right-clicking the 3D view or the minimap offers Goto (guided, at the
-  // current height), Look (point the gimbal there) or both. Heights are the
-  // 3D view's.
-  const menu = $<HTMLMenuElement>("context-menu");
-  let place: { lat: number; lon: number; height: number } | null = null;
-  const showMenu = (lat: number, lon: number, height: number, x: number, y: number) => {
-    place = { lat, lon, height };
-    menu.hidden = false;
-    const w = menu.offsetWidth;
-    const h = menu.offsetHeight;
-    menu.style.left = `${Math.min(x, innerWidth - w - 4)}px`;
-    menu.style.top = `${Math.min(y, innerHeight - h - 4)}px`;
-  };
-  const hideMenu = () => {
-    menu.hidden = true;
-  };
+  // Clicking the big view acts on the place clicked: the chase camera or
+  // the map flies there (Goto: guided, at the current height), the gimbal
+  // camera points the gimbal there (Look). Heights are the 3D view's.
   const where = (p: { lat: number; lon: number }) => `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`;
-  const goto = (p: { lat: number; lon: number; height: number }) => {
-    vehicle.flyTo(p.lat, p.lon);
-    view.showTarget(p.lat, p.lon, p.height);
-    minimap.target = { lat: p.lat, lon: p.lon };
+  const goto = (lat: number, lon: number, height: number) => {
+    vehicle.flyTo(lat, lon);
+    view.showTarget(lat, lon, height);
+    minimap.target = { lat, lon };
+    log(`Flying to ${where({ lat, lon })}`);
   };
-  const look = (p: { lat: number; lon: number; height: number }) => {
-    vehicle.lookAt(p.lat, p.lon, p.height - view.altOffset);
-    view.showRoi(p.lat, p.lon, p.height);
-    minimap.roi = { lat: p.lat, lon: p.lon };
+  const look = (lat: number, lon: number, height: number) => {
+    vehicle.lookAt(lat, lon, height - view.altOffset);
+    view.showRoi(lat, lon, height);
+    minimap.roi = { lat, lon };
+    log(`Pointing the gimbal at ${where({ lat, lon })}`);
   };
-  menu.addEventListener("click", (e) => {
-    const action = (e.target as HTMLElement).closest("button")?.dataset.action;
-    if (!action || place === null) return;
-    if (action !== "look") goto(place);
-    if (action !== "goto") look(place);
-    log(
-      action === "goto"
-        ? `Flying to ${where(place)}`
-        : action === "look"
-          ? `Pointing the gimbal at ${where(place)}`
-          : `Flying to and pointing the gimbal at ${where(place)}`,
-    );
-    hideMenu();
+  // A tap that closes the drawer doesn't also act (checked before the
+  // drawer's own listener closes it).
+  let drawerWasOpen = false;
+  window.addEventListener(
+    "pointerdown",
+    () => {
+      drawerWasOpen = COMPACT.matches && $("panel").classList.contains("open");
+    },
+    { capture: true },
+  );
+  view.onClick((lat, lon, height) => {
+    if (drawerWasOpen) return;
+    if (bigView() === "gimbal") look(lat, lon, height);
+    else goto(lat, lon, height);
   });
-  window.addEventListener("pointerdown", (e) => {
-    if (!menu.contains(e.target as Node)) hideMenu();
-  });
-  window.addEventListener("keydown", (e) => e.key === "Escape" && hideMenu());
-  view.onContextMenu(showMenu);
-  minimap.onContextMenu = (lat, lon, x, y) => showMenu(lat, lon, groundAt(lat, lon), x, y);
+  minimap.onClick = (lat, lon) => {
+    if (!drawerWasOpen) goto(lat, lon, groundAt(lat, lon));
+  };
   // Not also a click on the window around the map (which would swap it).
   $("minimap-in").onclick = (e) => {
     e.stopPropagation();
@@ -373,8 +385,12 @@ function bindSettings(vehicle: Vehicle, sitl: Sitl): void {
   });
 }
 
-/** Flies with the keyboard through the vehicle's RC overrides. */
-function bindKeyboard(vehicle: Vehicle): void {
+/**
+ * Flies with the keyboard, or the on-screen sticks on touch screens, through
+ * the vehicle's RC overrides.
+ */
+function bindSticks(vehicle: Vehicle): void {
+  const touch = new TouchSticks($("stick-left"), $("stick-right"));
   const held = new Set<string>();
   const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "w", "s"];
   // Not while typing in a text box (or the script editor) or choosing in a dropdown.
@@ -391,7 +407,7 @@ function bindKeyboard(vehicle: Vehicle): void {
   });
   window.addEventListener("keyup", (e) => held.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key));
   window.addEventListener("blur", () => held.clear());
-  const throttleLabel = $("stick-throttle");
+  const throttleLabels = document.querySelectorAll<HTMLElement>(".stick-throttle");
   const dt = 0.05;
   // Sticks move towards the held keys (and back to centre) over ~0.25 s;
   // throttle moves while W/S is held and stays put.
@@ -399,10 +415,17 @@ function bindKeyboard(vehicle: Vehicle): void {
   setInterval(() => {
     const axis = (neg: string, pos: string) => (held.has(pos) ? 1 : 0) - (held.has(neg) ? 1 : 0);
     const s = vehicle.sticks;
-    s.roll = towards(s.roll, axis("ArrowLeft", "ArrowRight"));
-    s.pitch = towards(s.pitch, axis("ArrowUp", "ArrowDown"));
-    s.throttle = Math.max(0, Math.min(1, s.throttle + axis("s", "w") * dt * 0.5));
-    throttleLabel.textContent = `${Math.round(s.throttle * 100)} %`;
+    // A finger on the stick wins over the keys.
+    if (touch.attitude) {
+      s.roll = touch.attitude.roll;
+      s.pitch = touch.attitude.pitch;
+    } else {
+      s.roll = towards(s.roll, axis("ArrowLeft", "ArrowRight"));
+      s.pitch = towards(s.pitch, axis("ArrowUp", "ArrowDown"));
+    }
+    s.throttle = touch.takeThrottle() ?? Math.max(0, Math.min(1, s.throttle + axis("s", "w") * dt * 0.5));
+    touch.showThrottle(s.throttle);
+    for (const l of throttleLabels) l.textContent = `${Math.round(s.throttle * 100)} %`;
   }, dt * 1000);
   setInterval(() => vehicle.sendSticks(), 100);
 }
@@ -436,6 +459,29 @@ function offerParamReset(): void {
   }
 }
 
+/**
+ * In the compact layout the panel is a drawer: the bar's menu button opens
+ * it, and its close button or a tap outside it closes it.
+ */
+function bindDrawer(): void {
+  const panel = $("panel");
+  const open = $("bar-open");
+  const setOpen = (o: boolean) => {
+    panel.classList.toggle("open", o);
+    open.setAttribute("aria-expanded", String(o));
+  };
+  open.onclick = () => setOpen(!panel.classList.contains("open"));
+  $("panel-close").onclick = () => setOpen(false);
+  window.addEventListener("pointerdown", (e) => {
+    const t = e.target as Node;
+    // Not when tapping a dialog the panel opened.
+    if (!COMPACT.matches || panel.contains(t) || open.contains(t)) return;
+    if ((t as Element).closest?.(".dialog")) return;
+    setOpen(false);
+  });
+  setOpen(false);
+}
+
 /** The controls help stays open or closed across reloads. */
 function rememberControlsOpen(): void {
   const help = $<HTMLDetailsElement>("controls");
@@ -451,6 +497,7 @@ function rememberControlsOpen(): void {
 
 async function main(): Promise<void> {
   rememberControlsOpen();
+  bindDrawer();
   // ?reset forgets the parameters changed in the editor.
   const url = new URL(location.href);
   if (url.searchParams.has("reset")) {
@@ -525,14 +572,15 @@ async function main(): Promise<void> {
   const terrainAt = (lat: number, lon: number) => (terrainOk ? terrain.elevation(lat, lon) : undefined) ?? terrainHome;
   // A place's ground in the 3D view's heights, for the minimap (whose places have no height).
   const groundAt = (lat: number, lon: number) => terrainAt(lat, lon) + view.altOffset;
-  bindUi(vehicle, view, minimap, groundAt, () => {
+  const layout = new Layout(minimap);
+  bindUi(vehicle, view, minimap, groundAt, () => layout.main, () => {
     try {
       return sitl.state()?.gimbal ?? null;
     } catch {
       return null;
     }
   });
-  bindKeyboard(vehicle);
+  bindSticks(vehicle);
   bindSettings(vehicle, sitl);
   if (import.meta.env.DEV) Object.assign(window, { webSitl: { view, vehicle, sitl } });
 
@@ -560,8 +608,9 @@ async function main(): Promise<void> {
   // Our own render loop from here on: View.render draws the big view and
   // the small windows' cameras from the same scene.
   view.viewer.useDefaultRenderLoop = false;
-  const layout = new Layout(minimap);
-  const frame = () => {
+  // Even motion from frame to frame (see interpolate.ts).
+  const smooth = new StateInterpolator();
+  const frame = (now: number) => {
     requestAnimationFrame(frame);
     let state = null;
     if (alive) {
@@ -571,6 +620,7 @@ async function main(): Promise<void> {
         stop(e);
       }
     }
+    if (state !== null) state = smooth.next(state, now);
     view.render(state, layout.mainCamera, layout.cameraWindows);
     if (state === null) return;
     minimap.update({ lat: state.lat, lon: state.lon }, state.yaw);
@@ -580,6 +630,7 @@ async function main(): Promise<void> {
       heading: state.yaw,
       airspeed: state.airspeed,
       altitude: state.alt - terrainAt(state.lat, state.lon),
+      minimal: COMPACT.matches,
     });
   };
   requestAnimationFrame(frame);

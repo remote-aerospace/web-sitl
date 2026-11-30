@@ -277,46 +277,287 @@ input[type="range"] {
   padding: 0;
 }
 
-@media (max-width: 760px) {
+/* The compact layout's parts, hidden in the full one. */
+#bar,
+#panel-close,
+.stick,
+.keys.touch {
+  display: none;
+}
+
+/* Compact: touch screens and small windows (the same query is in main.ts).
+   A line of status over the view opens the panel as a drawer; the small
+   windows top right, the sticks in the bottom corners with a minimal HUD
+   between them, and the log above. */
+@media (pointer: coarse), (max-width: 760px), (max-height: 520px) {
   :root {
-    /* The credits take two lines. */
-    --credits: 48px;
+    --l: max(8px, env(safe-area-inset-left));
+    --r: max(8px, env(safe-area-inset-right));
+    --t: max(8px, env(safe-area-inset-top));
+    --win-w: 132px;
+    --win-h: 88px;
+    /* Left of the small windows. */
+    --beside: calc(var(--r) + var(--win-w) + 8px);
+    --stick: 128px;
+    -webkit-tap-highlight-color: transparent;
   }
+
+  html,
+  body {
+    overscroll-behavior: none;
+  }
+
+  #bar {
+    position: absolute;
+    top: var(--t);
+    left: var(--l);
+    right: var(--beside);
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 8px;
+  }
+
+  #bar-open {
+    display: flex;
+    padding: 7px;
+    background: var(--panel-bg);
+    backdrop-filter: blur(6px);
+  }
+
+  #bar-open svg {
+    width: 20px;
+    height: 20px;
+    fill: currentColor;
+  }
+
+  #bar-status {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 10px;
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 3px #000, 0 0 2px #000;
+  }
+
+  #bar-status .warn {
+    color: var(--warn);
+  }
+
+  #bar-takeoff {
+    grid-column: 1 / -1;
+    justify-self: start;
+    padding: 8px 18px;
+  }
+
+  #bar-takeoff[hidden] {
+    display: none;
+  }
+
+  #panel {
+    z-index: 15;
+    top: var(--t);
+    left: var(--l);
+    width: min(320px, calc(100% - var(--l) - var(--r)));
+    max-height: calc(100% - 2 * var(--t));
+    background: rgba(18, 20, 24, 0.94);
+    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.5);
+    transform: translateX(calc(-100% - 2 * var(--l)));
+    visibility: hidden;
+    transition:
+      transform 0.2s ease,
+      visibility 0.2s;
+  }
+
+  #panel.open {
+    transform: none;
+    visibility: visible;
+  }
+
+  .title h1 {
+    flex: 1;
+  }
+
+  #panel-close {
+    display: block;
+    order: 1;
+    margin-left: auto;
+    padding: 2px 10px;
+    font-size: 20px;
+    line-height: 1;
+    background: none;
+    border-color: transparent;
+  }
+
+  /* Bigger targets for fingers. */
+  #panel .group button {
+    padding: 7px 12px;
+  }
+
+  .gimbal .pan {
+    grid-template-columns: repeat(3, 38px);
+    grid-template-rows: repeat(3, 38px);
+  }
+
+  .gimbal .zoom-control {
+    grid-template-rows: repeat(3, 38px);
+  }
+
+  #settings-menu button {
+    padding: 10px 14px;
+  }
+
+  .keys.desk {
+    display: none;
+  }
+
+  .keys.touch {
+    display: grid;
+  }
+
+  .keys.touch dt {
+    color: var(--panel-fg);
+  }
+
+  .window {
+    right: var(--r);
+    width: var(--win-w);
+  }
+
+  #window-1 {
+    top: var(--t);
+    height: var(--win-h);
+  }
+
+  #window-2 {
+    top: calc(var(--t) + var(--win-h) + 6px);
+    height: var(--win-h);
+  }
+
+  /* No room for the map's zoom in a small window; when it's big, under the
+     small windows. */
+  .window #mapview .zoom {
+    display: none;
+  }
+
+  #bigmap #mapview .zoom {
+    top: calc(var(--t) + 2 * var(--win-h) + 16px);
+    right: var(--r);
+    gap: 6px;
+  }
+
+  #bigmap #mapview .zoom button {
+    width: 36px;
+    height: 36px;
+    font-size: 18px;
+  }
+
+  /* The last few lines, straight over the view, above the left stick. */
+  #log {
+    left: var(--l);
+    right: var(--beside);
+    bottom: calc(var(--bottom) + var(--stick) + 30px);
+    max-height: calc(3 * 1.45em);
+    padding: 0;
+    overflow: hidden;
+    background: none;
+    backdrop-filter: none;
+    font-size: 11px;
+    text-shadow: 0 0 3px #000, 0 0 2px #000;
+    pointer-events: none;
+  }
+
+  #log time {
+    display: none;
+  }
+
+  #hud {
+    left: 50%;
+    right: auto;
+    bottom: var(--bottom);
+    width: min(160px, calc(100% - 2 * var(--stick) - var(--l) - var(--r) - 16px));
+    height: 120px;
+    transform: translateX(-50%);
+    background: none;
+    backdrop-filter: none;
+    pointer-events: none;
+  }
+
+  .stick {
+    display: block;
+    position: absolute;
+    bottom: var(--bottom);
+    width: var(--stick);
+    height: var(--stick);
+    border-radius: 50%;
+    background: rgba(18, 20, 24, 0.3);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .stick .knob {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+
+  .stick.held .knob {
+    background: rgba(255, 122, 26, 0.6);
+    border-color: var(--accent);
+  }
+
+  #stick-left {
+    left: calc(var(--l) + (var(--stick) - 64px) / 2);
+    width: 64px;
+    border-radius: 32px;
+  }
+
+  /* At zero throttle until it's set. */
+  #stick-left .knob {
+    width: 56px;
+    height: 40px;
+    border-radius: 20px;
+    transform: translate(-50%, -50%) translateY(calc((var(--stick) - 40px) / 2));
+  }
+
+  #stick-left .value {
+    position: absolute;
+    bottom: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    text-align: center;
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 3px #000, 0 0 2px #000;
+    pointer-events: none;
+  }
+
+  #stick-right {
+    right: var(--r);
+  }
+
   #map .cesium-viewer-bottom {
+    left: var(--l) !important;
+    right: var(--r) !important;
     text-align: right;
   }
-  /* Right of the small windows. */
-  #hud {
-    width: 180px;
-    height: 180px;
-  }
-  #panel {
-    width: calc(100% - 24px);
-    max-height: 45%;
-  }
-  #log {
-    left: 12px;
-    right: 12px;
-    bottom: calc(var(--bottom) + 232px);
-  }
-  #map .cesium-viewer-bottom {
-    left: 12px !important;
-  }
-  /* The panel spans the top: the small windows go bottom left. */
-  .window {
-    left: 12px;
-    right: auto;
-    width: 150px;
-  }
-  #window-1 {
-    top: auto;
-    bottom: calc(var(--bottom) + 120px);
-    height: 110px;
-  }
-  #window-2 {
-    top: auto;
-    bottom: var(--bottom);
-    height: 110px;
+}
+
+/* Narrow: the credits take two lines. */
+@media (max-width: 760px) {
+  :root {
+    --credits: 48px;
   }
 }
 
@@ -368,7 +609,7 @@ kbd {
   font: 11px/1.5 ui-monospace, monospace;
 }
 
-#stick-throttle {
+.stick-throttle {
   color: var(--panel-fg);
   margin-left: 4px;
 }
@@ -449,37 +690,6 @@ button:disabled {
 
 button:disabled:hover {
   background: #2b2f37;
-}
-
-#context-menu {
-  position: fixed;
-  z-index: 10;
-  margin: 0;
-  padding: 4px;
-  list-style: none;
-  min-width: 140px;
-  background: var(--panel-bg);
-  border: 1px solid #3c414b;
-  border-radius: 6px;
-  backdrop-filter: blur(6px);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
-}
-
-#context-menu[hidden] {
-  display: none;
-}
-
-#context-menu button {
-  display: block;
-  width: 100%;
-  text-align: left;
-  background: none;
-  border: none;
-  padding: 5px 10px;
-}
-
-#context-menu button:hover {
-  background: #363b45;
 }
 
 /* Panel title with the settings button. */

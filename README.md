@@ -18,11 +18,14 @@ Firefox). It's built from `main` and deployed by
   a north-up 2D map. One is big, the other two are in small windows; click
   one to swap it with the big one.
 - **Ground station:** a small MAVLink GCS: status, arm and disarm, takeoff,
-  flight modes, a right-click menu on the map to fly somewhere (guided) and/or
-  point the gimbal there (ROI), gimbal tilt/pan buttons, camera zoom,
-  keyboard sticks, status messages and an attitude indicator. The settings
-  button (top right of the panel) opens a MAVLink inspector, a parameter
-  editor and a Lua script editor.
+  flight modes, click the chase view or the map to fly somewhere (guided) or
+  the gimbal view to point the gimbal there (ROI), gimbal tilt/pan buttons,
+  camera zoom, keyboard sticks, status messages and an attitude indicator.
+  On touch screens and small windows it turns compact: a line of status
+  that opens the panel as a drawer, on-screen sticks (throttle left, roll
+  and pitch right) and a minimal HUD. The settings button (top right of the
+  panel) opens a MAVLink inspector, a parameter editor and a Lua script
+  editor.
 - **Lua scripts:** ArduPilot's own
   [Lua scripting](https://ardupilot.org/plane/docs/common-lua-scripts.html)
   runs inside ArduPlane, so the page is a way to try scripts before they go
@@ -52,7 +55,7 @@ npm run dev               # http://localhost:5173
 
 Press **Takeoff** once the GPS and EKF are ready (about 30 s; the status panel
 and log say when): it's thrown, climbs to 60 m and circles. Then
-right-click the map to send it somewhere, or switch modes.
+click the map to send it somewhere, or switch modes.
 
 ### Docker
 
@@ -102,9 +105,10 @@ so it starts low.
 | Takeoff | Takeoff mode, arm, and throw it (SITL's hand-launch, on servo 7). Climbs to `TKOFF_ALT` (60 m) and circles there. |
 | Arm / Disarm | Shift-click Disarm to force it in flight. |
 | Modes | FBWA, LOITER, CIRCLE, RTL, GUIDED, MANUAL. |
-| Right-click the map or minimap | **Goto**: fly there (guided, at the current height). **Look**: point the gimbal there. **Goto & Look**: both. |
+| Click the chase view or the map (when big) | **Goto**: fly there (guided, at the current height). |
+| Click the gimbal view (when big) | **Look**: point the gimbal there. |
 | Small windows | Click one to make its view (chase, gimbal or map) the big one. |
-| Map | North up, centred on the aircraft. +/- or the scroll wheel zoom. |
+| Map | North up, centred on the aircraft, with its track over the last minute. +/- or the scroll wheel zoom. |
 | Gimbal | Arrows tilt and pan it 5° a click; the centre button returns it to rest (20° down) and clears the ROI. +/− zoom the gimbal camera (narrower field of view); click the level to reset it. |
 | Settings → MAVLink Inspector | Every message type ArduPlane sends, per system and component, with its rate and count; select one for its latest fields. |
 | Settings → Parameters | All parameters by group, searchable, with ArduPilot's descriptions, units, ranges, named values and bitmasks. Changed values are kept in the browser and applied at every start (so reload the page for ones that need a reboot); Reset changes forgets them, as does opening the page with `?reset`. |
