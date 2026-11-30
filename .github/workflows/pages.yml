@@ -2,6 +2,7 @@
 # Copyright (c) 2026 Remote Aero AB
 #
 # Builds the app and deploys it to GitHub Pages on every push to main.
+# Pull requests only build it, to check that it still does.
 #
 # ArduPlane only rebuilds when what it's built from changes (the build
 # script, the patches or the MAVLink generator, which also pins the
@@ -14,14 +15,16 @@ name: Pages
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  # One deploy at a time; a pull request's newer push replaces its older build.
+  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.ref) || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -58,6 +61,7 @@ jobs:
           path: dist
 
   deploy:
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     permissions:
