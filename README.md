@@ -102,7 +102,7 @@ so it starts low.
 | Gimbal | Arrows tilt and pan it 5° a click; the centre button returns it to rest (20° down) and clears the ROI. +/− zoom the gimbal camera (narrower field of view); click the level to reset it. |
 | Settings → MAVLink Inspector | Every message type ArduPlane sends, per system and component, with its rate and count; select one for its latest fields. |
 | Settings → Parameters | All parameters by group, searchable, with ArduPilot's descriptions, units, ranges, named values and bitmasks. Changed values are kept in the browser and applied at every start (so reload the page for ones that need a reboot); Reset changes forgets them, as does opening the page with `?reset`. |
-| Keyboard | ←/→ roll, ↑/↓ pitch (↑ = nose down), A/D rudder, W/S throttle, sent as RC overrides. They fly the aircraft in FBWA and MANUAL. |
+| Keyboard | ←/→ roll, ↑/↓ pitch (↑ = nose down), W/S throttle, sent as RC overrides. They fly the aircraft in FBWA and MANUAL. |
 
 ## Hosting
 

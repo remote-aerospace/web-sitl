@@ -163,10 +163,11 @@ export class Vehicle {
   }
 
   /**
-   * Sticks, sent as RC overrides on channels 1-4 (roll, pitch, throttle,
-   * yaw): -1..1, throttle 0..1. Pitch positive is stick back (nose up).
+   * Sticks, sent as RC overrides on channels 1-3 (roll, pitch, throttle):
+   * -1..1, throttle 0..1. Pitch positive is stick back (nose up). There's
+   * no rudder (the plane has elevons), so channel 4 is left alone.
    */
-  sticks = { roll: 0, pitch: 0, throttle: 0, yaw: 0 };
+  sticks = { roll: 0, pitch: 0, throttle: 0 };
 
   /** Call about ten times a second: sends the sticks. */
   sendSticks(): void {
@@ -176,11 +177,11 @@ export class Vehicle {
       targetSystem: TARGET_SYSTEM,
       targetComponent: TARGET_COMPONENT,
       chan1Raw: pwm(this.sticks.roll),
-      // ArduPilot's pitch channel is low for nose up.
-      chan2Raw: pwm(-this.sticks.pitch),
+      // ArduPlane's pitch channel is high for nose up (stick back).
+      chan2Raw: pwm(this.sticks.pitch),
       chan3Raw: Math.round(1000 + 1000 * Math.max(0, Math.min(1, this.sticks.throttle))),
-      chan4Raw: pwm(this.sticks.yaw),
-      // Channels 5-8 left alone (UINT16_MAX); 9-18 are 0 = ignored.
+      // Channels 4-8 left alone (UINT16_MAX); 9-18 are 0 = ignored.
+      chan4Raw: 0xffff,
       chan5Raw: 0xffff,
       chan6Raw: 0xffff,
       chan7Raw: 0xffff,

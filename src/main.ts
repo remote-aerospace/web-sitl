@@ -57,9 +57,8 @@ function homeFromUrl(): Omit<Home, "alt"> {
 }
 
 /**
- * The terrain row: ArduPilot's terrain blocks (with a progress bar while
- * some are pending), the tiles this page is downloading to answer its
- * requests, and any download errors.
+ * The terrain row: Loading (with ArduPilot's terrain blocks as a percentage)
+ * or Loaded, and any tile download errors; the details are in its tooltip.
  */
 function terrainStatus(vehicle: Vehicle, terrain: Terrain | null): HTMLElement {
   const s = vehicle.status;
@@ -69,33 +68,22 @@ function terrainStatus(vehicle: Vehicle, terrain: Terrain | null): HTMLElement {
     dd.textContent = "no data: flat ground";
     return dd;
   }
+  // One line, so the rows below don't move while it loads.
   const total = s.terrainLoaded + s.terrainPending;
-  const parts: string[] = [];
-  if (total === 0) parts.push(s.connected ? "waiting for ArduPlane" : "-");
-  else if (s.terrainPending > 0) parts.push(`${s.terrainLoaded} of ${total} blocks`);
-  else parts.push(`${s.terrainLoaded} blocks loaded`);
-  if (terrain.downloading > 0) {
-    parts.push(`downloading ${terrain.downloading} tile${terrain.downloading === 1 ? "" : "s"}`);
-  }
-  dd.textContent = parts.join(", ");
+  if (total === 0) dd.textContent = s.connected ? "Waiting for ArduPlane" : "-";
+  else if (s.terrainPending > 0) dd.textContent = `Loading ${Math.floor((100 * s.terrainLoaded) / total)}%`;
+  else if (terrain.downloading > 0) dd.textContent = "Loading";
+  else dd.textContent = "Loaded";
   dd.title =
     `ArduPlane: ${s.terrainLoaded} blocks loaded, ${s.terrainPending} pending. ` +
-    `This page: ${s.terrainSent} blocks sent, ${terrain.downloaded} tiles downloaded` +
+    `This page: ${s.terrainSent} blocks sent, ${terrain.downloading} tiles downloading, ` +
+    `${terrain.downloaded} downloaded` +
     (terrain.failures ? `, ${terrain.failures} failed (${terrain.lastError})` : "");
   if (terrain.failures > 0) {
-    const err = document.createElement("div");
+    const err = document.createElement("span");
     err.className = "warn";
-    err.textContent = `${terrain.failures} tile download${terrain.failures === 1 ? "" : "s"} failed`;
+    err.textContent = `, ${terrain.failures} failed`;
     dd.append(err);
-  }
-  if (s.terrainPending > 0 || terrain.downloading > 0) {
-    const bar = document.createElement("progress");
-    // Indeterminate while only downloading.
-    if (total > 0 && s.terrainPending > 0) {
-      bar.max = total;
-      bar.value = s.terrainLoaded;
-    }
-    dd.append(bar);
   }
   return dd;
 }
@@ -131,6 +119,15 @@ function renderStatus(vehicle: Vehicle, terrain: Terrain | null): void {
   const agl = rows.findIndex(([k]) => k === "AGL");
   items.splice((agl + 1) * 2, 0, terrainLabel, terrainStatus(vehicle, terrain));
   dl.replaceChildren(...items);
+
+  // Takeoff is for the ground: hidden once armed (flying, or being thrown).
+  // Arm and Disarm only when they'd do something; the current mode lit up.
+  $("takeoff").hidden = s.armed;
+  $<HTMLButtonElement>("arm").disabled = !s.connected || s.armed;
+  $<HTMLButtonElement>("disarm").disabled = !s.armed;
+  for (const b of $("modes").querySelectorAll<HTMLButtonElement>("button")) {
+    b.classList.toggle("active", b.dataset.mode === s.mode);
+  }
 }
 
 function bindUi(
@@ -148,6 +145,7 @@ function bindUi(
     if (MODE[mode] === undefined) continue;
     const b = document.createElement("button");
     b.textContent = mode;
+    b.dataset.mode = mode;
     b.onclick = () => vehicle.setMode(mode);
     modes.append(b);
   }
@@ -353,7 +351,7 @@ function bindSettings(vehicle: Vehicle): void {
 /** Flies with the keyboard through the vehicle's RC overrides. */
 function bindKeyboard(vehicle: Vehicle): void {
   const held = new Set<string>();
-  const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "a", "d", "w", "s"];
+  const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "w", "s"];
   // Not while typing in a text box or choosing in a dropdown.
   const typing = (e: KeyboardEvent) =>
     (e.target instanceof HTMLInputElement && e.target.type !== "range" && e.target.type !== "checkbox") ||
@@ -377,7 +375,6 @@ function bindKeyboard(vehicle: Vehicle): void {
     const s = vehicle.sticks;
     s.roll = towards(s.roll, axis("ArrowLeft", "ArrowRight"));
     s.pitch = towards(s.pitch, axis("ArrowUp", "ArrowDown"));
-    s.yaw = towards(s.yaw, axis("a", "d"));
     s.throttle = Math.max(0, Math.min(1, s.throttle + axis("s", "w") * dt * 0.5));
     throttleLabel.textContent = `${Math.round(s.throttle * 100)} %`;
   }, dt * 1000);
@@ -401,7 +398,21 @@ function offerParamReset(): void {
   overlay.append(button);
 }
 
+/** The controls help stays open or closed across reloads. */
+function rememberControlsOpen(): void {
+  const help = $<HTMLDetailsElement>("controls");
+  try {
+    if (localStorage.getItem("controls-closed") === "1") help.open = false;
+  } catch {}
+  help.addEventListener("toggle", () => {
+    try {
+      localStorage.setItem("controls-closed", help.open ? "0" : "1");
+    } catch {}
+  });
+}
+
 async function main(): Promise<void> {
+  rememberControlsOpen();
   // ?reset forgets the parameters changed in the editor.
   const url = new URL(location.href);
   if (url.searchParams.has("reset")) {
