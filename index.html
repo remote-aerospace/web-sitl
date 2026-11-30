@@ -38,15 +38,6 @@
       <div class="group" id="modes"></div>
 
       <fieldset>
-        <legend>Sticks (keyboard)</legend>
-        <p class="keys">
-          <kbd>←</kbd><kbd>→</kbd> roll, <kbd>↑</kbd><kbd>↓</kbd> pitch (↑ = nose down),
-          <kbd>A</kbd><kbd>D</kbd> rudder, <kbd>W</kbd><kbd>S</kbd> throttle
-          <span id="stick-throttle">0 %</span>
-        </p>
-      </fieldset>
-
-      <fieldset>
         <legend>Gimbal</legend>
         <div class="gimbal">
           <div class="pan">
@@ -77,6 +68,20 @@
           <span id="gimbal-angles"></span>
         </div>
       </fieldset>
+
+      <details id="controls" class="controls" open>
+        <summary>Controls</summary>
+        <dl class="keys">
+          <dt><kbd>←</kbd><kbd>→</kbd></dt>
+          <dd>Roll</dd>
+          <dt><kbd>↑</kbd><kbd>↓</kbd></dt>
+          <dd>Pitch (↑ = nose down)</dd>
+          <dt><kbd>W</kbd><kbd>S</kbd></dt>
+          <dd>Throttle <span id="stick-throttle">0 %</span></dd>
+          <dt class="mouse">Right click</dt>
+          <dd>Goto and Look</dd>
+        </dl>
+      </details>
     </section>
 
     <!-- Two small windows, each showing one of the views (chase, gimbal,
