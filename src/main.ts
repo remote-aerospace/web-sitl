@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Remote Aero AB
 
 import "./style.css";
+import { About } from "./about";
 import { drawHud } from "./hud";
 import { Inspector } from "./inspector";
 import { ensureIsolated } from "./isolation";
@@ -326,13 +327,14 @@ class Layout {
   }
 }
 
-/** The settings button's menu: the MAVLink inspector and the parameter editor. */
+/** The settings button's menu: the MAVLink inspector, the parameter editor and About. */
 function bindSettings(vehicle: Vehicle): void {
   const button = $("settings");
   const menu = $<HTMLMenuElement>("settings-menu");
   const tools: Record<string, { toggle(): void }> = {
     inspector: new Inspector(vehicle),
     params: new ParamEditor(vehicle),
+    about: new About(),
   };
   button.onclick = (e) => {
     e.stopPropagation();
