@@ -9,6 +9,10 @@
   --ok: #4cd07d;
   --warn: #ffcc4d;
   --error: #ff6b6b;
+  /* The strip along the bottom kept clear for the map credits, and the UI
+     sits a few pixels above it. */
+  --credits: 28px;
+  --bottom: calc(var(--credits) + 4px);
   color-scheme: dark;
   font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
 }
@@ -132,7 +136,7 @@ input[type="range"] {
 
 #hud {
   right: 12px;
-  bottom: 12px;
+  bottom: var(--bottom);
   width: 220px;
   height: 220px;
 }
@@ -219,7 +223,7 @@ input[type="range"] {
 #log {
   left: 274px;
   right: 244px;
-  bottom: 12px;
+  bottom: var(--bottom);
   max-height: 120px;
   margin: 0;
   padding: 6px 10px;
@@ -259,12 +263,33 @@ input[type="range"] {
   display: none;
 }
 
-.cesium-viewer-bottom {
-  left: auto !important;
-  right: 244px;
+/* Cesium's credits (map data, terrain, ArduPilot's licence and source),
+   right of the panel in the strip below the log and the HUD. The viewer
+   sets left, right and bottom inline when it lays itself out. */
+#map .cesium-viewer-bottom {
+  left: 274px !important;
+  right: 12px !important;
+  bottom: 0 !important;
+  height: var(--credits);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0;
 }
 
 @media (max-width: 760px) {
+  :root {
+    /* The credits take two lines. */
+    --credits: 48px;
+  }
+  #map .cesium-viewer-bottom {
+    text-align: right;
+  }
+  /* Right of the small windows. */
+  #hud {
+    width: 180px;
+    height: 180px;
+  }
   #panel {
     width: calc(100% - 24px);
     max-height: 45%;
@@ -272,7 +297,10 @@ input[type="range"] {
   #log {
     left: 12px;
     right: 12px;
-    bottom: 244px;
+    bottom: calc(var(--bottom) + 232px);
+  }
+  #map .cesium-viewer-bottom {
+    left: 12px !important;
   }
   /* The panel spans the top: the small windows go bottom left. */
   .window {
@@ -282,12 +310,12 @@ input[type="range"] {
   }
   #window-1 {
     top: auto;
-    bottom: 132px;
+    bottom: calc(var(--bottom) + 120px);
     height: 110px;
   }
   #window-2 {
     top: auto;
-    bottom: 12px;
+    bottom: var(--bottom);
     height: 110px;
   }
 }
