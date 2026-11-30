@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Remote Aero AB
+#
+# Builds the app and deploys it to GitHub Pages on every push to main.
+#
+# ArduPlane only rebuilds when what it's built from changes (the build
+# script, the patches or the MAVLink generator, which also pins the
+# ArduPilot commit and Emscripten version): otherwise public/ardupilot/
+# comes from the cache. The Cesium ion token is the VITE_CESIUM_ION_TOKEN
+# secret; it ends up in the page, so limit it to the Pages URL in Cesium ion.
+
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: ardupilot-cache
+        uses: actions/cache@v6
+        with:
+          path: public/ardupilot
+          key: ardupilot-${{ hashFiles('scripts/build-ardupilot.sh', 'scripts/gen_mavlink.py', 'ardupilot/*.patch') }}
+
+      - name: Build ArduPlane
+        if: steps.ardupilot-cache.outputs.cache-hit != 'true'
+        run: scripts/build-ardupilot.sh
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build the site
+        env:
+          VITE_CESIUM_ION_TOKEN: ${{ secrets.VITE_CESIUM_ION_TOKEN }}
+        # Relative URLs: the same site works at /web-sitl/ on github.io and
+        # at the root of a custom domain.
+        run: npm run build -- --base=./
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
