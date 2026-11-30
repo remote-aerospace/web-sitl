@@ -51,7 +51,7 @@ emcc --version | head -1
 if [ ! -x "$CACHE/venv/bin/python" ]; then
     python3 -m venv "$CACHE/venv"
 fi
-"$CACHE/venv/bin/pip" install -q empy==3.3.4 pexpect future lxml
+"$CACHE/venv/bin/python" -m pip install -q empy==3.3.4 pexpect future lxml
 export PATH="$CACHE/venv/bin:$PATH"
 
 echo "== waf"
@@ -61,8 +61,29 @@ git submodule update -q --init modules/waf
 ./waf configure --board wasm >/dev/null
 ./waf plane
 
-mkdir -p "$ROOT/public/ardupilot"
-cp build/wasm/bin/arduplane.js build/wasm/bin/arduplane.wasm "$ROOT/public/ardupilot/"
+OUT=$ROOT/public/ardupilot
+rm -rf "$OUT"
+mkdir -p "$OUT/patches"
+cp build/wasm/bin/arduplane.js build/wasm/bin/arduplane.wasm "$OUT/"
+
+echo "== licence and source"
+# arduplane.js/.wasm are GPL v3 or later: ship the licence and where to get
+# their exact source (ArduPilot at ARDUPILOT_REF plus these patches) with
+# them, so every copy of the built site carries both.
+cp "$AP/COPYING.txt" "$OUT/COPYING.txt"
+cp "$ROOT"/ardupilot/*.patch "$OUT/patches/"
+cat >"$OUT/SOURCE.txt" <<EOF
+arduplane.js and arduplane.wasm are ArduPilot's ArduPlane SITL, built for
+the browser with ArduPilot's wasm board. ArduPilot is free software under
+the GNU General Public License version 3 or later: see COPYING.txt here.
+
+Their source is ArduPilot at commit
+  $ARDUPILOT_REF
+  https://github.com/ArduPilot/ardupilot/tree/$ARDUPILOT_REF
+with the patches in patches/ here applied, built by
+scripts/build-ardupilot.sh in web-sitl with Emscripten $EMSCRIPTEN_VERSION:
+  https://github.com/remote-aerospace/web-sitl
+EOF
 
 echo "== parameter metadata"
 # The parameter editor's names, descriptions, units, ranges and values, as
