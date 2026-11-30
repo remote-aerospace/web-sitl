@@ -9,6 +9,9 @@
   --ok: #4cd07d;
   --warn: #ffcc4d;
   --error: #ff6b6b;
+  /* The strip along the bottom kept clear for the map credits. */
+  --credits: 28px;
+  --bottom: calc(12px + var(--credits));
   color-scheme: dark;
   font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
 }
@@ -132,7 +135,7 @@ input[type="range"] {
 
 #hud {
   right: 12px;
-  bottom: 12px;
+  bottom: var(--bottom);
   width: 220px;
   height: 220px;
 }
@@ -219,7 +222,7 @@ input[type="range"] {
 #log {
   left: 274px;
   right: 244px;
-  bottom: 12px;
+  bottom: var(--bottom);
   max-height: 120px;
   margin: 0;
   padding: 6px 10px;
@@ -259,12 +262,33 @@ input[type="range"] {
   display: none;
 }
 
-.cesium-viewer-bottom {
-  left: auto !important;
-  right: 244px;
+/* Cesium's credits (map data, terrain, ArduPilot's licence and source),
+   right of the panel in the strip below the log and the HUD. The viewer
+   sets left, right and bottom inline when it lays itself out. */
+#map .cesium-viewer-bottom {
+  left: 274px !important;
+  right: 12px !important;
+  bottom: 0 !important;
+  height: var(--credits);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0;
 }
 
 @media (max-width: 760px) {
+  :root {
+    /* The credits take two lines. */
+    --credits: 48px;
+  }
+  #map .cesium-viewer-bottom {
+    text-align: right;
+  }
+  /* Right of the small windows. */
+  #hud {
+    width: 180px;
+    height: 180px;
+  }
   #panel {
     width: calc(100% - 24px);
     max-height: 45%;
@@ -272,7 +296,10 @@ input[type="range"] {
   #log {
     left: 12px;
     right: 12px;
-    bottom: 244px;
+    bottom: calc(var(--bottom) + 232px);
+  }
+  #map .cesium-viewer-bottom {
+    left: 12px !important;
   }
   /* The panel spans the top: the small windows go bottom left. */
   .window {
@@ -282,12 +309,12 @@ input[type="range"] {
   }
   #window-1 {
     top: auto;
-    bottom: 132px;
+    bottom: calc(var(--bottom) + 120px);
     height: 110px;
   }
   #window-2 {
     top: auto;
-    bottom: 12px;
+    bottom: var(--bottom);
     height: 110px;
   }
 }
@@ -803,4 +830,129 @@ button:disabled:hover {
   height: 6px;
   margin-top: 3px;
   accent-color: var(--accent);
+}
+
+/* Lua script editor. */
+#scripts {
+  width: min(1100px, calc(100vw - 32px));
+  height: min(760px, calc(100vh - 32px));
+}
+
+#scripts .progress {
+  color: var(--muted);
+  margin: 0 6px;
+}
+
+#scripts .toolbar a {
+  color: var(--accent);
+  margin-right: 6px;
+}
+
+.script-side {
+  width: 220px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-right: 1px solid #3c414b;
+  min-height: 0;
+}
+
+.script-list {
+  flex: 1;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  font: 12px ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.script-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  word-break: break-all;
+}
+
+.script-list li:hover {
+  background: #23262d;
+}
+
+.script-list li.selected {
+  background: #2b2f37;
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.script-list li.empty {
+  color: var(--muted);
+  cursor: default;
+}
+
+.script-list input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.script-buttons {
+  display: flex;
+  gap: 6px;
+}
+
+.script-buttons button {
+  flex: 1;
+}
+
+.script-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.script-editor {
+  flex: 1;
+  min-height: 0;
+  background: #282c34;
+}
+
+.script-editor .cm-editor {
+  height: 100%;
+  font-size: 13px;
+}
+
+.script-editor .cm-editor.cm-focused {
+  outline: none;
+}
+
+.script-editor .cm-scroller {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.script-console {
+  height: 150px;
+  flex-shrink: 0;
+  margin: 0;
+  padding: 6px 10px;
+  list-style: none;
+  overflow-y: auto;
+  border-top: 1px solid #3c414b;
+  font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.script-console .warn {
+  color: var(--warn);
+}
+
+.script-console .error {
+  color: var(--error);
+}
+
+.script-console time {
+  color: var(--muted);
+  margin-right: 8px;
 }
