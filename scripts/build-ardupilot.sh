@@ -23,12 +23,17 @@ if [ ! -d "$AP/.git" ]; then
     git init -q "$AP"
     git -C "$AP" remote add origin https://github.com/ArduPilot/ardupilot.git
 fi
+# A commit, branch or tag. A commit already checked out isn't fetched again.
+TARGET=HEAD
 if [ "$(git -C "$AP" rev-parse -q --verify HEAD || true)" != "$ARDUPILOT_REF" ]; then
     git -C "$AP" fetch -q --depth 1 origin "$ARDUPILOT_REF"
+    TARGET=FETCH_HEAD
 fi
 # Back to the pristine tree (keeping build/ for incremental builds), then
 # patch. waf checks out the submodules it needs.
-git -C "$AP" checkout -q --force "$ARDUPILOT_REF"
+git -C "$AP" checkout -q --force --detach "$TARGET"
+AP_COMMIT=$(git -C "$AP" rev-parse HEAD)
+echo "   at $AP_COMMIT"
 git -C "$AP" clean -fdq -e build
 for patch in "$ROOT"/ardupilot/*.patch; do
     git -C "$AP" apply "$patch"
@@ -78,8 +83,8 @@ the browser with ArduPilot's wasm board. ArduPilot is free software under
 the GNU General Public License version 3 or later: see COPYING.txt here.
 
 Their source is ArduPilot at commit
-  $ARDUPILOT_REF
-  https://github.com/ArduPilot/ardupilot/tree/$ARDUPILOT_REF
+  $AP_COMMIT
+  https://github.com/ArduPilot/ardupilot/tree/$AP_COMMIT
 with the patches in patches/ here applied, built by
 scripts/build-ardupilot.sh in web-sitl with Emscripten $EMSCRIPTEN_VERSION:
   https://github.com/remote-aerospace/web-sitl

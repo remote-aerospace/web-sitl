@@ -138,10 +138,11 @@ function writeScalar(view: DataView, type: FieldType, at: number, value: unknown
       return view.setUint32(at, Number(value) || 0, true);
     case "int32_t":
       return view.setInt32(at, Number(value) || 0, true);
+    // NaN is MAVLink's "not set" for floats: keep it.
     case "float":
-      return view.setFloat32(at, Number(value) || 0, true);
+      return view.setFloat32(at, value === undefined ? 0 : Number(value), true);
     case "double":
-      return view.setFloat64(at, Number(value) || 0, true);
+      return view.setFloat64(at, value === undefined ? 0 : Number(value), true);
     case "uint64_t":
       return view.setBigUint64(at, BigInt((value as bigint) ?? 0), true);
     case "int64_t":

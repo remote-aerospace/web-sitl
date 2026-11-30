@@ -4,5 +4,8 @@ dist/
 .cache/
 public/ardupilot/
 # Map keys (see README)
-.env*.local
+.env
+.env.*
+# Claude Code's per-user settings
+.claude/settings.local.json
 .DS_Store
