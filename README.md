@@ -21,8 +21,14 @@ Firefox). It's built from `main` and deployed by
   flight modes, a right-click menu on the map to fly somewhere (guided) and/or
   point the gimbal there (ROI), gimbal tilt/pan buttons, camera zoom,
   keyboard sticks, status messages and an attitude indicator. The settings
-  button (top right of the panel) opens a MAVLink inspector and a parameter
-  editor.
+  button (top right of the panel) opens a MAVLink inspector, a parameter
+  editor and a Lua script editor.
+- **Lua scripts:** ArduPilot's own
+  [Lua scripting](https://ardupilot.org/plane/docs/common-lua-scripts.html)
+  runs inside ArduPlane, so the page is a way to try scripts before they go
+  on a flight controller. Write them in the editor (or start from one of
+  ArduPilot's examples), press Run and they're loaded without a reboot;
+  what they send (`gcs:send_text`) and their errors show under the editor.
 - **Gimbal:** a servo gimbal on SERVO9-11, which ArduPilot stabilises and
   reports itself. The gimbal camera draws what it sees from those angles.
 - **Terrain:** the page answers ArduPilot's terrain requests like a GCS,
@@ -102,6 +108,7 @@ so it starts low.
 | Gimbal | Arrows tilt and pan it 5° a click; the centre button returns it to rest (20° down) and clears the ROI. +/− zoom the gimbal camera (narrower field of view); click the level to reset it. |
 | Settings → MAVLink Inspector | Every message type ArduPlane sends, per system and component, with its rate and count; select one for its latest fields. |
 | Settings → Parameters | All parameters by group, searchable, with ArduPilot's descriptions, units, ranges, named values and bitmasks. Changed values are kept in the browser and applied at every start (so reload the page for ones that need a reboot); Reset changes forgets them, as does opening the page with `?reset`. |
+| Settings → Lua Scripts | Scripts kept in the browser; the ticked ones run. **Run** (Ctrl/Cmd+Enter) writes them into ArduPlane's `scripts` directory and restarts scripting, **Stop** stops them. Ticked scripts also load at every start, like a flight controller's SD card. **Add an example…** adds one of ArduPilot's examples (unticked: many are for other vehicles or hardware). |
 | Keyboard | ←/→ roll, ↑/↓ pitch (↑ = nose down), W/S throttle, sent as RC overrides. They fly the aircraft in FBWA and MANUAL. |
 
 ## Hosting
@@ -166,6 +173,12 @@ doesn't yet.
 - `src/params.ts` is the parameter editor; its metadata (`apm.pdef.json`) is
   generated from ArduPilot's source by `build:ardupilot`, like ArduPilot's
   docs and ground stations get it.
+- `src/scripts.ts` keeps the Lua scripts, and `src/script-editor.ts` (a
+  CodeMirror editor, loaded when it first opens) runs them: it writes them
+  into SITL's in-memory filesystem (`/scripts`, where its scripting looks)
+  and sends `MAV_CMD_SCRIPTING` to restart scripting. `src/sitl.parm` turns
+  scripting on (`SCR_ENABLE`), and `build:ardupilot` copies ArduPilot's
+  example scripts to `public/ardupilot/scripts/`.
 - `src/view.ts` draws the aircraft (`src/model.ts`: a flying wing with a
   fuselage pod, winglets and a pusher propeller, as big as SITL's plane
   model at 1.88 m span, a glTF made in code), the targets and the cameras. It runs its own render loop: the cameras in the
@@ -178,6 +191,11 @@ doesn't yet.
 
 ### Limits
 
+- A Lua script that crashes ArduPilot stops it like a reboot does; the page
+  then offers to disable the scripts and reload. Errors and scripts that
+  run too long (`SCR_VM_I_COUNT`) only stop that script, as on hardware.
+  Scripts for hardware SITL doesn't simulate here (CAN, I2C, serial
+  devices, LEDs) have nothing to talk to.
 - ArduPilot can't reboot in a browser (it would `exec` itself): a reboot, for
   example after some parameter changes, stops it. Reload the page.
 - SITL's ground follows the terrain data (bare earth, ~30 m grid) while the
@@ -202,6 +220,7 @@ License: see [LICENSE](LICENSE). Apart from that:
 - `ardupilot/*.patch` are changes to ArduPilot and, like ArduPilot, are
   licensed under the GNU GPL version 3 or later.
 - The built ArduPilot (`public/ardupilot/arduplane.js` and `arduplane.wasm`,
+  and the example Lua scripts copied to `public/ardupilot/scripts/`,
   made by `npm run build:ardupilot` and not part of this repository) is
   GPL v3 or later too. If you host it, offer its source as well: ArduPilot
   at `ARDUPILOT_REF` with `ardupilot/*.patch` applied. The build puts

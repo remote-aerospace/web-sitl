@@ -49,3 +49,8 @@ THR_FAILSAFE 0
 
 # No dataflash logs: they would only fill the browser's memory.
 LOG_BACKEND_TYPE 0
+
+# Lua scripting, for the script editor (src/scripts.ts): it writes the
+# scripts into SITL's ./scripts directory and restarts scripting to load
+# them.
+SCR_ENABLE 1

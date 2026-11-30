@@ -10,7 +10,13 @@ import params from "./sitl.parm?raw";
 
 interface ArduPilotModule {
   HEAPU8: Uint8Array;
-  FS: { writeFile(path: string, data: string): void };
+  FS: {
+    writeFile(path: string, data: string): void;
+    mkdir(path: string): void;
+    readdir(path: string): string[];
+    unlink(path: string): void;
+    analyzePath(path: string): { exists: boolean };
+  };
   cwrap(name: string, ret: string | null, args: string[]): (...args: number[]) => number;
 }
 
@@ -47,6 +53,8 @@ const STATE_LENGTH = 16;
 const BUFFER_SIZE = 16384;
 /** Bytes waiting for room in SITL's serial input buffer, at most. */
 const MAX_QUEUED = 1 << 20;
+/** Where SITL's scripting loads Lua scripts from (SCRIPTING_DIRECTORY, ./scripts, from /). */
+const SCRIPTS_DIR = "/scripts";
 
 export interface Sitl {
   /** Bytes SITL sent on its MAVLink port since the last call (and sends queued writes). */
@@ -58,13 +66,23 @@ export interface Sitl {
    */
   write(data: Uint8Array): void;
   state(): SimState | null;
+  /**
+   * Replaces the Lua scripts in SITL's scripts directory with these (file
+   * name to source). They load when scripting next (re)starts.
+   */
+  writeScripts(scripts: Record<string, string>): void;
 }
 
 /**
  * Starts SITL at home. ArduPilot aborts its thread to reboot (a browser
  * can't exec), after which read() and state() throw: start a new one.
  */
-export async function startSitl(home: Home, log: (line: string) => void, extraParams = ""): Promise<Sitl> {
+export async function startSitl(
+  home: Home,
+  log: (line: string) => void,
+  extraParams = "",
+  scripts: Record<string, string> = {},
+): Promise<Sitl> {
   let stopped = false;
   // An abort in SITL's thread doesn't make calls from this one throw (they
   // still read its memory), but Emscripten reports it on SITL's output.
@@ -101,6 +119,8 @@ export async function startSitl(home: Home, log: (line: string) => void, extraPa
       (m: ArduPilotModule) => {
         // Our defaults, then the ones changed in the parameter editor.
         m.FS.writeFile("/web.parm", `${params}\n${extraParams}\n`);
+        // Loaded at boot, like scripts on a flight controller's SD card.
+        writeScripts(m, scripts);
       },
     ],
     print: output,
@@ -169,6 +189,10 @@ export async function startSitl(home: Home, log: (line: string) => void, extraPa
     state() {
       return call(readState);
     },
+    writeScripts(scripts) {
+      // The filesystem lives in this thread, so this works even if SITL has stopped.
+      writeScripts(module, scripts);
+    },
   };
 
   function readAll(): Uint8Array {
@@ -207,4 +231,12 @@ export async function startSitl(home: Home, log: (line: string) => void, extraPa
       throttle: s[15],
     };
   }
+}
+
+function writeScripts(m: ArduPilotModule, scripts: Record<string, string>): void {
+  if (!m.FS.analyzePath(SCRIPTS_DIR).exists) m.FS.mkdir(SCRIPTS_DIR);
+  for (const name of m.FS.readdir(SCRIPTS_DIR)) {
+    if (name.endsWith(".lua")) m.FS.unlink(`${SCRIPTS_DIR}/${name}`);
+  }
+  for (const [name, source] of Object.entries(scripts)) m.FS.writeFile(`${SCRIPTS_DIR}/${name}`, source);
 }
