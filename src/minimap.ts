@@ -3,13 +3,17 @@
 
 // A north-up 2D map centred on the aircraft: OpenStreetMap tiles drawn on a
 // canvas, with markers for the aircraft, home and the fly-to and gimbal
-// targets. Right-clicking it offers the same menu as the 3D view.
+// targets, and the aircraft's track over the last minute. Clicking it, when
+// it is the big view, flies there.
 
 const TILE_SIZE = 256;
 const TILE_URL = (z: number, x: number, y: number) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
 const MIN_ZOOM = 10;
 const MAX_ZOOM = 19;
 const REDRAW_MS = 100;
+/** How long the track behind the aircraft is, and how often it gets a point. */
+const TRACK_MS = 60_000;
+const TRACK_STEP_MS = 250;
 
 interface LatLon {
   lat: number;
@@ -41,26 +45,28 @@ export class Minimap {
   private centre: LatLon | null = null;
   private heading = 0;
   private lastDrawMs = 0;
+  /** Where the aircraft was over the last minute, oldest first. */
+  private track: (LatLon & { t: number })[] = [];
   home: LatLon | null = null;
   target: LatLon | null = null;
   roi: LatLon | null = null;
 
-  /** Called with the place right-clicked on the map and where on the page (client x, y). */
-  onContextMenu: (lat: number, lon: number, x: number, y: number) => void = () => {};
+  /** Called with the place clicked on the big map. */
+  onClick: (lat: number, lon: number) => void = () => {};
 
   constructor(private canvas: HTMLCanvasElement) {
-    canvas.addEventListener("contextmenu", (e) => {
-      e.preventDefault();
+    const at = (x: number, y: number) => {
       if (this.centre === null) return;
       const rect = canvas.getBoundingClientRect();
       const c = project(this.centre, this.zoom);
-      const p = unproject(
-        c.x + e.clientX - rect.left - rect.width / 2,
-        c.y + e.clientY - rect.top - rect.height / 2,
-        this.zoom,
-      );
-      this.onContextMenu(p.lat, p.lon, e.clientX, e.clientY);
+      const p = unproject(c.x + x - rect.left - rect.width / 2, c.y + y - rect.top - rect.height / 2, this.zoom);
+      this.onClick(p.lat, p.lon);
+    };
+    // In a small window a click swaps it with the big view instead.
+    canvas.addEventListener("click", (e) => {
+      if (!canvas.closest(".window")) at(e.clientX, e.clientY);
     });
+    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
     canvas.addEventListener(
       "wheel",
       (e) => {
@@ -81,6 +87,11 @@ export class Minimap {
     this.centre = position;
     this.heading = heading;
     const now = performance.now();
+    const last = this.track.at(-1);
+    if (!last || now - last.t >= TRACK_STEP_MS) {
+      this.track.push({ ...position, t: now });
+      while (this.track[0].t < now - TRACK_MS) this.track.shift();
+    }
     if (now - this.lastDrawMs >= REDRAW_MS) this.draw();
   }
 
@@ -156,6 +167,26 @@ export class Minimap {
         ctx.fillText(label, s.x, s.y + 0.5);
       }
     };
+    // The track: fading out towards its oldest end, over a white edge so it
+    // shows on any map. The last segment runs to the aircraft.
+    const now = performance.now();
+    const points = [...this.track.map((p) => ({ ...toScreen(p), t: p.t })), { x: w / 2, y: h / 2, t: now }];
+    ctx.lineCap = "round";
+    for (const [color, width] of [
+      ["255,255,255", 5],
+      ["255,122,26", 2.5],
+    ] as const) {
+      ctx.lineWidth = width;
+      for (let i = 1; i < points.length; i++) {
+        const age = (now - points[i].t) / TRACK_MS;
+        ctx.strokeStyle = `rgba(${color},${Math.max(0, 1 - age) * 0.9})`;
+        ctx.beginPath();
+        ctx.moveTo(points[i - 1].x, points[i - 1].y);
+        ctx.lineTo(points[i].x, points[i].y);
+        ctx.stroke();
+      }
+    }
+
     dot(this.home, "#333", "H");
     dot(this.target, "#2f9bff");
     dot(this.roi, "#ffd21a");
