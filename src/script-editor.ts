@@ -30,6 +30,13 @@ function cleanName(name: string): string | null {
 
 const base = () => new URL(import.meta.env.BASE_URL, location.href);
 
+/** This app's own example scripts (src/lua), by file name. */
+const OWN_EXAMPLES: Record<string, string> = Object.fromEntries(
+  Object.entries(
+    import.meta.glob<string>("./lua/*.lua", { query: "?raw", import: "default", eager: true }),
+  ).map(([path, source]) => [path.slice(path.lastIndexOf("/") + 1), source]),
+);
+
 export class ScriptEditor {
   private dialog = new Dialog("Lua Scripts", "scripts");
   private scripts = savedScripts();
@@ -89,9 +96,18 @@ export class ScriptEditor {
     remove.onclick = () => this.remove();
     buttons.append(add, rename, remove);
     this.examples = document.createElement("select");
-    this.examples.title = "ArduPilot's example scripts (libraries/AP_Scripting/examples)";
+    this.examples.title = "Example scripts: this app's, and ArduPilot's (libraries/AP_Scripting/examples)";
     this.examples.onchange = () => void this.addExample(this.examples.value);
     this.resetExamples();
+    const own = document.createElement("optgroup");
+    own.label = "For this plane";
+    for (const n of Object.keys(OWN_EXAMPLES)) {
+      const o = document.createElement("option");
+      o.value = o.textContent = n;
+      own.append(o);
+    }
+    this.ardupilotExamples.label = "ArduPilot's examples";
+    this.examples.append(own, this.ardupilotExamples);
     side.append(this.list, buttons, this.examples);
 
     // Right: the editor over the console.
@@ -251,6 +267,7 @@ export class ScriptEditor {
   }
 
   private examplesLoaded: Promise<void> | null = null;
+  private ardupilotExamples = document.createElement("optgroup");
 
   private resetExamples(): void {
     const o = this.examples.options[0] ?? document.createElement("option");
@@ -267,13 +284,13 @@ export class ScriptEditor {
         for (const n of names) {
           const o = document.createElement("option");
           o.value = o.textContent = n;
-          this.examples.append(o);
+          this.ardupilotExamples.append(o);
         }
         if (names.length === 0) throw new Error("no examples");
       })
       .catch(() => {
         this.examplesLoaded = null;
-        this.examples.options[0].textContent = "Examples unavailable";
+        this.ardupilotExamples.label = "ArduPilot's examples (unavailable)";
       });
     return this.examplesLoaded;
   }
@@ -281,6 +298,12 @@ export class ScriptEditor {
   private async addExample(name: string): Promise<void> {
     this.resetExamples();
     if (!name) return;
+    const own = OWN_EXAMPLES[name];
+    if (own !== undefined) {
+      // Written for this plane: ready to run.
+      this.add(name, own);
+      return;
+    }
     try {
       const r = await fetch(new URL(`ardupilot/scripts/${encodeURIComponent(name)}`, base()));
       if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);

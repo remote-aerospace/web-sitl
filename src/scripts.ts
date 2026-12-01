@@ -21,7 +21,8 @@ const STARTER: Script = {
   source: `-- A Lua script running inside ArduPlane, as on a flight controller.
 -- Edit it, then press Run (Ctrl/Cmd+Enter) to load it.
 -- The API: ${API_DOCS}
--- ArduPilot's own examples are under "Add an example…", bottom left.
+-- More examples (a figure 8, and ArduPilot's own) are under
+-- "Add an example…", bottom left.
 
 local INTERVAL_MS = 5000
 
