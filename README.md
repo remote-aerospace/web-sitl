@@ -112,7 +112,7 @@ so it starts low.
 | Gimbal | Arrows tilt and pan it 5° a click; the centre button returns it to rest (20° down) and clears the ROI. +/− zoom the gimbal camera (narrower field of view); click the level to reset it. |
 | Settings → MAVLink Inspector | Every message type ArduPlane sends, per system and component, with its rate and count; select one for its latest fields. |
 | Settings → Parameters | All parameters by group, searchable, with ArduPilot's descriptions, units, ranges, named values and bitmasks. Changed values are kept in the browser and applied at every start (so reload the page for ones that need a reboot); Reset changes forgets them, as does opening the page with `?reset`. |
-| Settings → Lua Scripts | Scripts kept in the browser; the ticked ones run. **Run** (Ctrl/Cmd+Enter) writes them into ArduPlane's `scripts` directory and restarts scripting, **Stop** stops them. Ticked scripts also load at every start, like a flight controller's SD card. **Add an example…** adds one of ArduPilot's examples (unticked: many are for other vehicles or hardware). |
+| Settings → Lua Scripts | Scripts kept in the browser; the ticked ones run. **Run** (Ctrl/Cmd+Enter) writes them into ArduPlane's `scripts` directory and restarts scripting, **Stop** stops them. Ticked scripts also load at every start, like a flight controller's SD card. **Add an example…** adds one of this app's examples (`src/lua/`, such as `figure-eight.lua`: press GUIDED in flight to fly a figure of eight) or of ArduPilot's (unticked: many are for other vehicles or hardware). |
 | Keyboard | ←/→ roll, ↑/↓ pitch (↑ = nose down), W/S throttle, sent as RC overrides. They fly the aircraft in FBWA and MANUAL. |
 
 ## Hosting
@@ -182,7 +182,8 @@ doesn't yet.
   into SITL's in-memory filesystem (`/scripts`, where its scripting looks)
   and sends `MAV_CMD_SCRIPTING` to restart scripting. `src/sitl.parm` turns
   scripting on (`SCR_ENABLE`), and `build:ardupilot` copies ArduPilot's
-  example scripts to `public/ardupilot/scripts/`.
+  example scripts to `public/ardupilot/scripts/`. This app's own examples,
+  `src/lua/*.lua`, are bundled into the editor.
 - `src/view.ts` draws the aircraft (`src/model.ts`: a flying wing with a
   fuselage pod, winglets and a pusher propeller, as big as SITL's plane
   model at 1.88 m span, a glTF made in code), the targets and the cameras. It runs its own render loop: the cameras in the
