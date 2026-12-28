@@ -18,7 +18,7 @@ Firefox). It's built from `main` and deployed by
   a north-up 2D map. One is big, the other two are in small windows; click
   one to swap it with the big one.
 - **Ground station:** a small MAVLink GCS: status, arm and disarm, takeoff,
-  flight modes, click the chase view or the map to fly somewhere (guided) or
+  flight modes, target altitude, airspeed and loiter radius, click the chase view or the map to fly somewhere (guided) or
   the gimbal view to point the gimbal there (ROI), gimbal tilt/pan buttons,
   camera zoom, keyboard sticks, status messages and an attitude indicator.
   On touch screens and small windows it turns compact: a line of status
@@ -105,15 +105,16 @@ so it starts low.
 | Takeoff | Takeoff mode, arm, and throw it (SITL's hand-launch, on servo 7). Climbs to `TKOFF_ALT` (60 m) and circles there. |
 | Arm / Disarm | Shift-click Disarm to force it in flight. |
 | Modes | FBWA, LOITER, CIRCLE, RTL, GUIDED, MANUAL. |
-| Click the chase view or the map (when big) | **Goto**: fly there (guided, at the current height). |
+| Targets | In GUIDED, LOITER, CIRCLE, RTL and TAKEOFF: the altitude (above ground), airspeed and loiter radius to fly. Type a value or step it with −/+. A mode change starts from that mode's own altitude; airspeed (`AIRSPEED_CRUISE`) and radius (`WP_LOITER_RAD`) apply to all of these modes until the page is reloaded. CIRCLE has no radius: it holds a bank angle. |
+| Click the chase view or the map (when big) | **Goto**: fly there (guided, at the target altitude if the mode has one, else at the current height). |
 | Click the gimbal view (when big) | **Look**: point the gimbal there. |
 | Small windows | Click one to make its view (chase, gimbal or map) the big one. |
-| Map | North up, centred on the aircraft, with its track over the last minute. +/- or the scroll wheel zoom. |
+| Map | North up, following the aircraft, with its track over the last minute. Drag it to look elsewhere: it stays there until you press the follow button, above +. +/- or the scroll wheel zoom. |
 | Gimbal | Arrows tilt and pan it 5° a click; the centre button returns it to rest (20° down) and clears the ROI. +/− zoom the gimbal camera (narrower field of view); click the level to reset it. |
 | Settings → MAVLink Inspector | Every message type ArduPlane sends, per system and component, with its rate and count; select one for its latest fields. |
 | Settings → Parameters | All parameters by group, searchable, with ArduPilot's descriptions, units, ranges, named values and bitmasks. Changed values are kept in the browser and applied at every start (so reload the page for ones that need a reboot); Reset changes forgets them, as does opening the page with `?reset`. |
 | Settings → Lua Scripts | Scripts kept in the browser; the ticked ones run. **Run** (Ctrl/Cmd+Enter) writes them into ArduPlane's `scripts` directory and restarts scripting, **Stop** stops them. Ticked scripts also load at every start, like a flight controller's SD card. **Add an example…** adds one of this app's examples (`src/lua/`, such as `figure-eight.lua`: press GUIDED in flight to fly a figure of eight) or of ArduPilot's (unticked: many are for other vehicles or hardware). |
-| Keyboard | ←/→ roll, ↑/↓ pitch (↑ = nose down), W/S throttle, sent as RC overrides. They fly the aircraft in FBWA and MANUAL. |
+| Keyboard | ←/→ roll, ↑/↓ pitch (↑ = nose down), W/S throttle, sent as RC overrides. They fly the aircraft in FBWA and MANUAL. Their help (and the on-screen sticks on touch screens) is hidden in the modes where the autopilot flies. |
 
 ## Hosting
 

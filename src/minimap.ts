@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Remote Aero AB
 
-// A north-up 2D map centred on the aircraft: OpenStreetMap tiles drawn on a
+// A north-up 2D map that follows the aircraft until it's dragged somewhere
+// else (follow() goes back): OpenStreetMap tiles drawn on a
 // canvas, with markers for the aircraft, home and the fly-to and gimbal
 // targets, and the aircraft's track over the last minute. Clicking it, when
 // it is the big view, flies there.
@@ -14,6 +15,9 @@ const REDRAW_MS = 100;
 /** How long the track behind the aircraft is, and how often it gets a point. */
 const TRACK_MS = 60_000;
 const TRACK_STEP_MS = 250;
+
+/** A press that moves this far is a drag, not a click, px. */
+const DRAG_PX = 5;
 
 interface LatLon {
   lat: number;
@@ -42,7 +46,9 @@ function unproject(x: number, y: number, zoom: number): LatLon {
 export class Minimap {
   zoom = 16;
   private tiles = new Map<string, HTMLImageElement>();
-  private centre: LatLon | null = null;
+  private aircraft: LatLon | null = null;
+  /** The map's centre once dragged, or null while it follows the aircraft. */
+  private panned: LatLon | null = null;
   private heading = 0;
   private lastDrawMs = 0;
   /** Where the aircraft was over the last minute, oldest first. */
@@ -54,16 +60,58 @@ export class Minimap {
   /** Called with the place clicked on the big map. */
   onClick: (lat: number, lon: number) => void = () => {};
 
+  /** Called when the map stops or starts following the aircraft. */
+  onFollowChange: (following: boolean) => void = () => {};
+
   constructor(private canvas: HTMLCanvasElement) {
     const at = (x: number, y: number) => {
-      if (this.centre === null) return;
+      const centre = this.centre;
+      if (centre === null) return;
       const rect = canvas.getBoundingClientRect();
-      const c = project(this.centre, this.zoom);
+      const c = project(centre, this.zoom);
       const p = unproject(c.x + x - rect.left - rect.width / 2, c.y + y - rect.top - rect.height / 2, this.zoom);
       this.onClick(p.lat, p.lon);
     };
+    // Dragging pans, in a small window too.
+    let drag: { id: number; x: number; y: number; from: { x: number; y: number }; zoom: number } | null = null;
+    let dragged = false;
+    canvas.addEventListener("pointerdown", (e) => {
+      if (drag || e.button !== 0 || this.centre === null) return;
+      dragged = false;
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, from: project(this.centre, this.zoom), zoom: this.zoom };
+    });
+    canvas.addEventListener("pointermove", (e) => {
+      if (drag?.id !== e.pointerId) return;
+      if (!dragged) {
+        if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < DRAG_PX) return;
+        dragged = true;
+        canvas.setPointerCapture(e.pointerId);
+        canvas.classList.add("dragging");
+      }
+      // The place grabbed stays under the pointer, also if the zoom changes meanwhile.
+      const scale = 2 ** (this.zoom - drag.zoom);
+      const x = drag.from.x * scale - (e.clientX - drag.x);
+      const y = drag.from.y * scale - (e.clientY - drag.y);
+      this.setPanned(unproject(x, y, this.zoom));
+    });
+    const end = (e: PointerEvent) => {
+      if (drag?.id !== e.pointerId) return;
+      drag = null;
+      canvas.classList.remove("dragging");
+    };
+    canvas.addEventListener("pointerup", end);
+    canvas.addEventListener("pointercancel", end);
+    canvas.addEventListener("pointerleave", (e) => {
+      if (!dragged) end(e);
+    });
     // In a small window a click swaps it with the big view instead.
     canvas.addEventListener("click", (e) => {
+      if (dragged) {
+        // The end of a drag: not a click, for the window around it either.
+        dragged = false;
+        e.stopPropagation();
+        return;
+      }
       if (!canvas.closest(".window")) at(e.clientX, e.clientY);
     });
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -77,6 +125,23 @@ export class Minimap {
     );
   }
 
+  /** The place in the middle of the map. */
+  private get centre(): LatLon | null {
+    return this.panned ?? this.aircraft;
+  }
+
+  private setPanned(to: LatLon | null): void {
+    const changed = (to === null) !== (this.panned === null);
+    this.panned = to;
+    if (changed) this.onFollowChange(to === null);
+    this.draw();
+  }
+
+  /** Goes back to the aircraft and follows it. */
+  follow(): void {
+    this.setPanned(null);
+  }
+
   setZoom(zoom: number): void {
     this.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(zoom)));
     this.draw();
@@ -84,7 +149,7 @@ export class Minimap {
 
   /** The aircraft's position and heading (degrees from north); redraws at most every 100 ms. */
   update(position: LatLon, heading: number): void {
-    this.centre = position;
+    this.aircraft = position;
     this.heading = heading;
     const now = performance.now();
     const last = this.track.at(-1);
@@ -132,10 +197,11 @@ export class Minimap {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = "#d9d6cf";
     ctx.fillRect(0, 0, w, h);
-    if (this.centre === null) return;
+    const centre = this.centre;
+    if (centre === null || this.aircraft === null) return;
 
     const z = this.zoom;
-    const c = project(this.centre, z);
+    const c = project(centre, z);
     const left = c.x - w / 2;
     const top = c.y - h / 2;
     for (let ty = Math.floor(top / TILE_SIZE); ty * TILE_SIZE < top + h; ty++) {
@@ -167,10 +233,11 @@ export class Minimap {
         ctx.fillText(label, s.x, s.y + 0.5);
       }
     };
+    const aircraft = toScreen(this.aircraft);
     // The track: fading out towards its oldest end, over a white edge so it
     // shows on any map. The last segment runs to the aircraft.
     const now = performance.now();
-    const points = [...this.track.map((p) => ({ ...toScreen(p), t: p.t })), { x: w / 2, y: h / 2, t: now }];
+    const points = [...this.track.map((p) => ({ ...toScreen(p), t: p.t })), { ...aircraft, t: now }];
     ctx.lineCap = "round";
     for (const [color, width] of [
       ["255,255,255", 5],
@@ -193,7 +260,7 @@ export class Minimap {
 
     // The aircraft: an arrow pointing along its heading.
     ctx.save();
-    ctx.translate(w / 2, h / 2);
+    ctx.translate(aircraft.x, aircraft.y);
     ctx.rotate((this.heading * Math.PI) / 180);
     ctx.beginPath();
     ctx.moveTo(0, -11);

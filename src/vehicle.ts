@@ -29,6 +29,7 @@ const STATUSTEXT_CHUNK = 50;
 const MAV_CMD = {
   DO_SET_MODE: 176,
   DO_SET_SERVO: 183,
+  DO_CHANGE_ALTITUDE: 186,
   DO_REPOSITION: 192,
   DO_SET_ROI_LOCATION: 195,
   DO_SET_ROI_NONE: 197,
@@ -66,6 +67,15 @@ export const MODE = Object.fromEntries(
   Object.entries(PLANE_MODES).map(([k, v]) => [v, Number(k)]),
 ) as Record<string, number>;
 
+/** The modes in which ArduPilot flies to a target altitude and airspeed by itself. */
+export const AUTOPILOT_MODES: readonly string[] = ["GUIDED", "LOITER", "CIRCLE", "RTL", "TAKEOFF"];
+/** The lowest height flyTo picks by itself. */
+const MIN_FLY_TO_ALT = 30;
+/** How long ArduPilot may take to report a target altitude just sent. */
+const TARGET_REPORT_MS = 1500;
+/** How far the reported target altitude may be off the one sent: its terrain grid is coarser than ours. */
+const TARGET_TOLERANCE_M = 5;
+
 const MAV_RESULT = ["ACCEPTED", "TEMPORARILY_REJECTED", "DENIED", "UNSUPPORTED", "FAILED", "IN_PROGRESS", "CANCELLED"];
 const COMMAND_NAMES: Record<number, string> = Object.fromEntries(
   Object.entries(MAV_CMD).map(([k, v]) => [v, k]),
@@ -82,6 +92,7 @@ const STREAMS: [keyof Messages, number, number][] = [
   ["GPS_RAW_INT", 24, 2],
   ["NAV_CONTROLLER_OUTPUT", 62, 4],
   ["HOME_POSITION", 242, 0.5],
+  ["POSITION_TARGET_GLOBAL_INT", 87, 2],
   ["GIMBAL_DEVICE_ATTITUDE_STATUS", 285, 5],
   ["TERRAIN_REPORT", 136, 2],
 ];
@@ -101,6 +112,8 @@ export interface VehicleStatus {
   climb: number;
   waypointDistance: number | null;
   home: { lat: number; lon: number; alt: number } | null;
+  /** Where ArduPilot is flying to (altitude above mean sea level). */
+  target: { lat: number; lon: number; alt: number } | null;
   /** Height above the terrain under the vehicle, from ArduPilot's terrain data. */
   agl: number | null;
   /** Terrain grid blocks ArduPilot has loaded and is still waiting for. */
@@ -137,6 +150,7 @@ export class Vehicle {
     climb: 0,
     waypointDistance: null,
     home: null,
+    target: null,
     agl: null,
     terrainLoaded: 0,
     terrainPending: 0,
@@ -231,7 +245,11 @@ export class Vehicle {
         if (armed !== s.armed) this.log(armed ? "Armed" : "Disarmed", "info");
         s.armed = armed;
         const mode = PLANE_MODES[m.customMode] ?? `MODE ${m.customMode}`;
-        if (mode !== s.mode && s.mode !== "-") this.log(`Mode ${mode}`, "info");
+        if (mode !== s.mode) {
+          if (s.mode !== "-") this.log(`Mode ${mode}`, "info");
+          s.target = null;
+          if (this.sentAltitude?.mode !== mode) this.sentAltitude = null;
+        }
         s.mode = mode;
         break;
       }
@@ -268,6 +286,11 @@ export class Vehicle {
       case "HOME_POSITION": {
         const m = msg.message as Messages["HOME_POSITION"];
         s.home = { lat: m.latitude / 1e7, lon: m.longitude / 1e7, alt: m.altitude / 1000 };
+        break;
+      }
+      case "POSITION_TARGET_GLOBAL_INT": {
+        const m = msg.message as Messages["POSITION_TARGET_GLOBAL_INT"];
+        s.target = { lat: m.latInt / 1e7, lon: m.lonInt / 1e7, alt: m.alt };
         break;
       }
       case "TERRAIN_REQUEST": {
@@ -419,6 +442,16 @@ export class Vehicle {
     this.sendMessage("PARAM_REQUEST_LIST", { targetSystem: TARGET_SYSTEM, targetComponent: TARGET_COMPONENT });
   }
 
+  /** Asks for one parameter (it arrives as a PARAM_VALUE). */
+  requestParam(name: string): void {
+    this.sendMessage("PARAM_REQUEST_READ", {
+      targetSystem: TARGET_SYSTEM,
+      targetComponent: TARGET_COMPONENT,
+      paramId: name,
+      paramIndex: -1,
+    });
+  }
+
   private fetchingMissing = false;
 
   /**
@@ -510,6 +543,7 @@ export class Vehicle {
   setMode(mode: string): void {
     const number = MODE[mode];
     if (number === undefined) throw new Error(`unknown mode ${mode}`);
+    this.sentAltitude = null; // modes start with a target of their own
     this.command(MAV_CMD.DO_SET_MODE, [MAV_MODE_FLAG_CUSTOM_MODE_ENABLED, number]);
   }
 
@@ -532,14 +566,48 @@ export class Vehicle {
     this.command(MAV_CMD.DO_SET_SERVO, [LAUNCH_SERVO, 1000]);
   }
 
+  /** The target altitude last sent, and the mode it's for. */
+  private sentAltitude: { alt: number; mode: string; at: number } | null = null;
+
+  /** Height above the terrain, or above home without terrain data. Target altitudes are the same. */
+  get height(): number {
+    return this.status.agl ?? this.status.altitudeRel;
+  }
+
+  private get altitudeFrame(): number {
+    return this.status.agl !== null ? MAV_FRAME_GLOBAL_TERRAIN_ALT_INT : MAV_FRAME_GLOBAL_RELATIVE_ALT_INT;
+  }
+
+  /** The altitude ArduPilot is flying to, as `height`; null if there's none or it isn't known. */
+  targetAltitude(): number | null {
+    const { target, agl, home, mode } = this.status;
+    if (!AUTOPILOT_MODES.includes(mode)) return null;
+    const sent = this.sentAltitude?.mode === mode ? this.sentAltitude : null;
+    if (sent && performance.now() - sent.at < TARGET_REPORT_MS) return sent.alt;
+    if (target === null) return null;
+    const ground = agl !== null ? this.terrain?.elevation(target.lat, target.lon) : home?.alt;
+    if (ground === undefined) return sent?.alt ?? null;
+    const reported = target.alt - ground;
+    return sent && Math.abs(sent.alt - reported) < TARGET_TOLERANCE_M ? sent.alt : reported;
+  }
+
+  /** Changes the altitude ArduPilot is flying to in the current mode (as `height`). */
+  changeAltitude(alt: number): void {
+    this.sentAltitude = { alt, mode: this.status.mode, at: performance.now() };
+    this.commandInt(MAV_CMD.DO_CHANGE_ALTITUDE, this.altitudeFrame, [alt, this.altitudeFrame, 0, 0], 0, 0, 0);
+  }
+
   /**
-   * Fly to a point in guided mode, keeping the current height above the
-   * terrain (or above home, without terrain data), at least 30 m.
+   * Fly to a point in guided mode, at the target altitude if there is one,
+   * else at the current height but at least 30 m.
    */
   flyTo(lat: number, lon: number): void {
-    const terrain = this.status.agl !== null;
-    const alt = Math.max(terrain ? this.status.agl! : this.status.altitudeRel, 30);
-    const frame = terrain ? MAV_FRAME_GLOBAL_TERRAIN_ALT_INT : MAV_FRAME_GLOBAL_RELATIVE_ALT_INT;
+    const sent = this.sentAltitude?.mode === this.status.mode;
+    const target = this.targetAltitude() ?? this.height;
+    // Lower only if asked for.
+    const alt = sent ? target : Math.max(target, MIN_FLY_TO_ALT);
+    this.sentAltitude = { alt, mode: "GUIDED", at: performance.now() };
+    const frame = this.altitudeFrame;
     // param2 bit 0: switch to guided.
     this.commandInt(MAV_CMD.DO_REPOSITION, frame, [-1, 1, 0, NaN], lat, lon, alt);
   }
