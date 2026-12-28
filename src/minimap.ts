@@ -4,8 +4,10 @@
 // A north-up 2D map that follows the aircraft until it's dragged somewhere
 // else (follow() goes back): OpenStreetMap tiles drawn on a
 // canvas, with markers for the aircraft, home and the fly-to and gimbal
-// targets, and the aircraft's track over the last minute. Clicking it, when
-// it is the big view, flies there.
+// targets, and the aircraft's track over the last minute. When it is the big
+// view, left and right clicks on it are reported with their places.
+
+import { bindClicks, DRAG_PX } from "./clicks";
 
 const TILE_SIZE = 256;
 const TILE_URL = (z: number, x: number, y: number) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
@@ -15,9 +17,6 @@ const REDRAW_MS = 100;
 /** How long the track behind the aircraft is, and how often it gets a point. */
 const TRACK_MS = 60_000;
 const TRACK_STEP_MS = 250;
-
-/** A press that moves this far is a drag, not a click, px. */
-const DRAG_PX = 5;
 
 interface LatLon {
   lat: number;
@@ -57,21 +56,15 @@ export class Minimap {
   target: LatLon | null = null;
   roi: LatLon | null = null;
 
-  /** Called with the place clicked on the big map. */
+  /** Called with the place left-clicked (or tapped) on the big map. */
   onClick: (lat: number, lon: number) => void = () => {};
+  /** Called with the place right-clicked (or long-pressed) on the big map. */
+  onRightClick: (lat: number, lon: number) => void = () => {};
 
   /** Called when the map stops or starts following the aircraft. */
   onFollowChange: (following: boolean) => void = () => {};
 
   constructor(private canvas: HTMLCanvasElement) {
-    const at = (x: number, y: number) => {
-      const centre = this.centre;
-      if (centre === null) return;
-      const rect = canvas.getBoundingClientRect();
-      const c = project(centre, this.zoom);
-      const p = unproject(c.x + x - rect.left - rect.width / 2, c.y + y - rect.top - rect.height / 2, this.zoom);
-      this.onClick(p.lat, p.lon);
-    };
     // Dragging pans, in a small window too.
     let drag: { id: number; x: number; y: number; from: { x: number; y: number }; zoom: number } | null = null;
     let dragged = false;
@@ -104,17 +97,31 @@ export class Minimap {
     canvas.addEventListener("pointerleave", (e) => {
       if (!dragged) end(e);
     });
-    // In a small window a click swaps it with the big view instead.
+    // The end of a drag: not a click, for bindClicks below or the window
+    // around it either.
     canvas.addEventListener("click", (e) => {
-      if (dragged) {
-        // The end of a drag: not a click, for the window around it either.
-        dragged = false;
-        e.stopPropagation();
-        return;
-      }
-      if (!canvas.closest(".window")) at(e.clientX, e.clientY);
+      if (dragged) e.stopImmediatePropagation();
+      dragged = false;
     });
-    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+    const place = (x: number, y: number): LatLon | null => {
+      // In a small window a click swaps it with the big view instead.
+      const centre = this.centre;
+      if (centre === null || canvas.closest(".window")) return null;
+      const rect = canvas.getBoundingClientRect();
+      const c = project(centre, this.zoom);
+      return unproject(c.x + x - rect.left - rect.width / 2, c.y + y - rect.top - rect.height / 2, this.zoom);
+    };
+    bindClicks(
+      canvas,
+      (x, y) => {
+        const p = place(x, y);
+        if (p) this.onClick(p.lat, p.lon);
+      },
+      (x, y) => {
+        const p = place(x, y);
+        if (p) this.onRightClick(p.lat, p.lon);
+      },
+    );
     canvas.addEventListener(
       "wheel",
       (e) => {

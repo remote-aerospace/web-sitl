@@ -165,7 +165,6 @@ function bindUi(
   view: View,
   minimap: Minimap,
   groundAt: (lat: number, lon: number) => number,
-  bigView: () => ViewName,
   currentGimbal: () => { pitch: number; yaw: number } | null,
 ): void {
   $("takeoff").onclick = () => void vehicle.takeoff();
@@ -182,11 +181,16 @@ function bindUi(
     modes.append(b);
   }
 
-  // Clicking the big view acts on the place clicked: the chase camera or
-  // the map flies there (Goto: guided, at the target altitude), the gimbal
-  // camera points the gimbal there (Look). Heights are the 3D view's.
+  // Clicking the big view, whichever it is, acts on the place clicked: a
+  // left click (or tap) flies there at the target altitude (Goto), if the
+  // flight mode takes a target; a right click (or long press) points the
+  // gimbal there (Look). Heights are the 3D view's.
   const where = (p: { lat: number; lon: number }) => `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`;
   const goto = (lat: number, lon: number, height: number) => {
+    if (!vehicle.canFlyTo) {
+      log(`Can't fly to a place in ${vehicle.status.mode}: switch to GUIDED first`, "warn");
+      return;
+    }
     vehicle.flyTo(lat, lon);
     view.showTarget(lat, lon, height);
     minimap.target = { lat, lon };
@@ -208,14 +212,14 @@ function bindUi(
     },
     { capture: true },
   );
-  view.onClick((lat, lon, height) => {
-    if (drawerWasOpen) return;
-    if (bigView() === "gimbal") look(lat, lon, height);
-    else goto(lat, lon, height);
-  });
-  minimap.onClick = (lat, lon) => {
-    if (!drawerWasOpen) goto(lat, lon, groundAt(lat, lon));
+  const unlessClosingDrawer = (act: typeof goto) => (lat: number, lon: number, height: number) => {
+    if (!drawerWasOpen) act(lat, lon, height);
   };
+  const left = unlessClosingDrawer(goto);
+  const right = unlessClosingDrawer(look);
+  view.onClicks(left, right);
+  minimap.onClick = (lat, lon) => left(lat, lon, groundAt(lat, lon));
+  minimap.onRightClick = (lat, lon) => right(lat, lon, groundAt(lat, lon));
   // Not also a click on the window around the map (which would swap it).
   $("minimap-in").onclick = (e) => {
     e.stopPropagation();
@@ -583,7 +587,7 @@ async function main(): Promise<void> {
   // A place's ground in the 3D view's heights, for the minimap (whose places have no height).
   const groundAt = (lat: number, lon: number) => terrainAt(lat, lon) + view.altOffset;
   const layout = new Layout(minimap);
-  bindUi(vehicle, view, minimap, groundAt, () => layout.main, () => {
+  bindUi(vehicle, view, minimap, groundAt, () => {
     try {
       return sitl.state()?.gimbal ?? null;
     } catch {

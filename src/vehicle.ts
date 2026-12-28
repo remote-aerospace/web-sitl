@@ -597,8 +597,13 @@ export class Vehicle {
     this.commandInt(MAV_CMD.DO_CHANGE_ALTITUDE, this.altitudeFrame, [alt, this.altitudeFrame, 0, 0], 0, 0, 0);
   }
 
+  /** Whether the current mode takes a place to fly to (ArduPlane: only guided does). */
+  get canFlyTo(): boolean {
+    return this.status.mode === "GUIDED";
+  }
+
   /**
-   * Fly to a point in guided mode, at the target altitude if there is one,
+   * Fly to a point (in guided mode only, see canFlyTo), at the target altitude if there is one,
    * else at the current height but at least 30 m.
    */
   flyTo(lat: number, lon: number): void {
@@ -608,8 +613,8 @@ export class Vehicle {
     const alt = sent ? target : Math.max(target, MIN_FLY_TO_ALT);
     this.sentAltitude = { alt, mode: "GUIDED", at: performance.now() };
     const frame = this.altitudeFrame;
-    // param2 bit 0: switch to guided.
-    this.commandInt(MAV_CMD.DO_REPOSITION, frame, [-1, 1, 0, NaN], lat, lon, alt);
+    // param2 0: don't switch to guided; in other modes ArduPlane refuses.
+    this.commandInt(MAV_CMD.DO_REPOSITION, frame, [-1, 0, 0, NaN], lat, lon, alt);
   }
 
   /** Point the gimbal at a location (altitude above mean sea level). */

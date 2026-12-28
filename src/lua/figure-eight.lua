@@ -2,8 +2,8 @@
 --
 -- Take off, then press GUIDED: the eight starts where the plane is, at its
 -- height, with the plane flying into the crossing. Any other mode stops it,
--- and so does sending the plane somewhere (clicking the map or the chase
--- view) until it leaves GUIDED; press GUIDED again (from another mode) for a
+-- and so does sending the plane somewhere (clicking the big view)
+-- until it leaves GUIDED; press GUIDED again (from another mode) for a
 -- new eight.
 --
 -- How: the shape is a lemniscate of Bernoulli. Every update the script finds
