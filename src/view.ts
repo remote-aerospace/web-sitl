@@ -30,6 +30,7 @@ import {
   type Entity,
 } from "cesium";
 import "cesium/Build/Cesium/Widgets/widgets.css";
+import { bindClicks } from "./clicks";
 import { aircraftGltf } from "./model";
 import type { SimState } from "./sitl";
 
@@ -73,6 +74,8 @@ function eulerZYX(roll: number, pitch: number, yaw: number): Matrix3 {
   Matrix3.multiply(m, Matrix3.fromRotationY(CesiumMath.toRadians(pitch)), m);
   return Matrix3.multiply(m, Matrix3.fromRotationX(CesiumMath.toRadians(roll)), m);
 }
+
+type PlaceHandler = (lat: number, lon: number, height: number) => void;
 
 export class View {
   readonly viewer: Viewer;
@@ -233,11 +236,12 @@ export class View {
   }
 
   /**
-   * Calls back with the place clicked in the big view (lat, lon, height).
+   * Calls back with the place left- or right-clicked (or tapped or
+   * long-pressed) in the big view.
    */
-  onClick(handler: (lat: number, lon: number, height: number) => void): void {
+  onClicks(left: PlaceHandler, right: PlaceHandler): void {
     const canvas = this.viewer.scene.canvas;
-    const at = (x: number, y: number) => {
+    const at = (handler: PlaceHandler) => (x: number, y: number) => {
       const scene = this.viewer.scene;
       const rect = canvas.getBoundingClientRect();
       const position = new Cartesian2(x - rect.left, y - rect.top);
@@ -251,8 +255,7 @@ export class View {
       const c = Cartographic.fromCartesian(picked);
       handler(CesiumMath.toDegrees(c.latitude), CesiumMath.toDegrees(c.longitude), c.height);
     };
-    canvas.addEventListener("click", (e) => at(e.clientX, e.clientY));
-    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+    bindClicks(canvas, at(left), at(right));
   }
 
   /** A camera pose: where it is, where it looks and its field of view. */

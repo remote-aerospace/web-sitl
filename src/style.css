@@ -191,6 +191,14 @@ input[type="range"] {
   inset: 0;
 }
 
+/* A long press is a right click, not a text selection or callout. */
+#map canvas,
+#mapview canvas {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
 #mapview canvas {
   display: block;
   width: 100%;

@@ -18,8 +18,9 @@ Firefox). It's built from `main` and deployed by
   a north-up 2D map. One is big, the other two are in small windows; click
   one to swap it with the big one.
 - **Ground station:** a small MAVLink GCS: status, arm and disarm, takeoff,
-  flight modes, target altitude, airspeed and loiter radius, click the chase view or the map to fly somewhere (guided) or
-  the gimbal view to point the gimbal there (ROI), gimbal tilt/pan buttons,
+  flight modes, target altitude, airspeed and loiter radius, left-click the
+  big view to fly there (in GUIDED) or right-click it to point the gimbal
+  there (ROI), gimbal tilt/pan buttons,
   camera zoom, keyboard sticks, status messages and an attitude indicator.
   On touch screens and small windows it turns compact: a line of status
   that opens the panel as a drawer, on-screen sticks (throttle left, roll
@@ -106,8 +107,8 @@ so it starts low.
 | Arm / Disarm | Shift-click Disarm to force it in flight. |
 | Modes | FBWA, LOITER, CIRCLE, RTL, GUIDED, MANUAL. |
 | Targets | In GUIDED, LOITER, CIRCLE, RTL and TAKEOFF: the altitude (above ground), airspeed and loiter radius to fly. Type a value or step it with −/+. A mode change starts from that mode's own altitude; airspeed (`AIRSPEED_CRUISE`) and radius (`WP_LOITER_RAD`) apply to all of these modes until the page is reloaded. CIRCLE has no radius: it holds a bank angle. |
-| Click the chase view or the map (when big) | **Goto**: fly there (guided, at the target altitude if the mode has one, else at the current height). |
-| Click the gimbal view (when big) | **Look**: point the gimbal there. |
+| Click the big view (tap on touch screens) | **Goto**: fly there at the target altitude. Only in GUIDED, the one mode that takes a target; it doesn't switch modes. |
+| Right-click the big view (long-press on touch screens) | **Look**: point the gimbal there, in any mode. |
 | Small windows | Click one to make its view (chase, gimbal or map) the big one. |
 | Map | North up, following the aircraft, with its track over the last minute. Drag it to look elsewhere: it stays there until you press the follow button, above +. +/- or the scroll wheel zoom. |
 | Gimbal | Arrows tilt and pan it 5° a click; the centre button returns it to rest (20° down) and clears the ROI. +/− zoom the gimbal camera (narrower field of view); click the level to reset it. |
