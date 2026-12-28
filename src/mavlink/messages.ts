@@ -347,6 +347,46 @@ export const HomePositionDef: MessageDef<HomePosition> = {
   ],
 };
 
+export interface PositionTargetGlobalInt {
+  timeBootMs: number;
+  latInt: number;
+  lonInt: number;
+  alt: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  afx: number;
+  afy: number;
+  afz: number;
+  yaw: number;
+  yawRate: number;
+  typeMask: number;
+  coordinateFrame: number;
+}
+
+export const PositionTargetGlobalIntDef: MessageDef<PositionTargetGlobalInt> = {
+  id: 87,
+  name: "POSITION_TARGET_GLOBAL_INT",
+  crcExtra: 150,
+  minLength: 51,
+  fields: [
+    { name: "timeBootMs", type: "uint32_t", offset: 0, length: 0 },
+    { name: "latInt", type: "int32_t", offset: 4, length: 0 },
+    { name: "lonInt", type: "int32_t", offset: 8, length: 0 },
+    { name: "alt", type: "float", offset: 12, length: 0 },
+    { name: "vx", type: "float", offset: 16, length: 0 },
+    { name: "vy", type: "float", offset: 20, length: 0 },
+    { name: "vz", type: "float", offset: 24, length: 0 },
+    { name: "afx", type: "float", offset: 28, length: 0 },
+    { name: "afy", type: "float", offset: 32, length: 0 },
+    { name: "afz", type: "float", offset: 36, length: 0 },
+    { name: "yaw", type: "float", offset: 40, length: 0 },
+    { name: "yawRate", type: "float", offset: 44, length: 0 },
+    { name: "typeMask", type: "uint16_t", offset: 48, length: 0 },
+    { name: "coordinateFrame", type: "uint8_t", offset: 50, length: 0 },
+  ],
+};
+
 export interface NavControllerOutput {
   navRoll: number;
   navPitch: number;
@@ -623,6 +663,7 @@ export interface Messages {
   COMMAND_ACK: CommandAck;
   STATUSTEXT: Statustext;
   HOME_POSITION: HomePosition;
+  POSITION_TARGET_GLOBAL_INT: PositionTargetGlobalInt;
   NAV_CONTROLLER_OUTPUT: NavControllerOutput;
   GIMBAL_DEVICE_ATTITUDE_STATUS: GimbalDeviceAttitudeStatus;
   RC_CHANNELS_OVERRIDE: RcChannelsOverride;
@@ -647,6 +688,7 @@ export const messageDefs = [
   CommandAckDef,
   StatustextDef,
   HomePositionDef,
+  PositionTargetGlobalIntDef,
   NavControllerOutputDef,
   GimbalDeviceAttitudeStatusDef,
   RcChannelsOverrideDef,

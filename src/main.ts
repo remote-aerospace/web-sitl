@@ -12,7 +12,8 @@ import { startSitl, type Home, type Sitl } from "./sitl";
 import { Terrain } from "./terrain";
 import { StateInterpolator } from "./interpolate";
 import { TouchSticks } from "./sticks";
-import { MODE, Vehicle, type LogLevel } from "./vehicle";
+import { Targets } from "./targets";
+import { AUTOPILOT_MODES, MODE, Vehicle, type LogLevel } from "./vehicle";
 
 /** Messages kept for the script editor's console until it is first opened. */
 const SCRIPT_BACKLOG = 200;
@@ -152,6 +153,8 @@ function renderStatus(vehicle: Vehicle, terrain: Terrain | null): void {
   $("takeoff").hidden = s.armed;
   $<HTMLButtonElement>("arm").disabled = !s.connected || s.armed;
   $<HTMLButtonElement>("disarm").disabled = !s.armed;
+  // The sticks and their help only in the modes flown by hand.
+  document.body.classList.toggle("autopilot", AUTOPILOT_MODES.includes(s.mode));
   for (const b of $("modes").querySelectorAll<HTMLButtonElement>("button")) {
     b.classList.toggle("active", b.dataset.mode === s.mode);
   }
@@ -180,7 +183,7 @@ function bindUi(
   }
 
   // Clicking the big view acts on the place clicked: the chase camera or
-  // the map flies there (Goto: guided, at the current height), the gimbal
+  // the map flies there (Goto: guided, at the target altitude), the gimbal
   // camera points the gimbal there (Look). Heights are the 3D view's.
   const where = (p: { lat: number; lon: number }) => `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`;
   const goto = (lat: number, lon: number, height: number) => {
@@ -217,6 +220,13 @@ function bindUi(
   $("minimap-in").onclick = (e) => {
     e.stopPropagation();
     minimap.setZoom(minimap.zoom + 1);
+  };
+  $("minimap-follow").onclick = (e) => {
+    e.stopPropagation();
+    minimap.follow();
+  };
+  minimap.onFollowChange = (following) => {
+    $("minimap-follow").hidden = following;
   };
   $("minimap-out").onclick = (e) => {
     e.stopPropagation();
@@ -602,7 +612,11 @@ async function main(): Promise<void> {
     }
   }, 10);
   setInterval(() => alive && vehicle.tick(), 1000);
-  setInterval(() => renderStatus(vehicle, terrainOk ? terrain : null), 250);
+  const targets = new Targets($("targets"), vehicle, log);
+  setInterval(() => {
+    renderStatus(vehicle, terrainOk ? terrain : null);
+    targets.render();
+  }, 250);
 
   const hud = $<HTMLCanvasElement>("hud");
   // Our own render loop from here on: View.render draws the big view and

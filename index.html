@@ -52,6 +52,11 @@
       </div>
       <div class="group" id="modes"></div>
 
+      <!-- In the modes that have them (src/targets.ts). -->
+      <fieldset id="targets" hidden>
+        <legend>Targets</legend>
+      </fieldset>
+
       <fieldset>
         <legend>Gimbal</legend>
         <div class="gimbal">
@@ -87,10 +92,10 @@
       <details id="controls" class="controls" open>
         <summary>Controls</summary>
         <dl class="keys touch">
-          <dt>Left stick</dt>
-          <dd>Throttle <span class="stick-throttle">0 %</span></dd>
-          <dt>Right stick</dt>
-          <dd>Roll and pitch (up = nose down)</dd>
+          <dt class="by-hand">Left stick</dt>
+          <dd class="by-hand">Throttle <span class="stick-throttle">0 %</span></dd>
+          <dt class="by-hand">Right stick</dt>
+          <dd class="by-hand">Roll and pitch (up = nose down)</dd>
           <dt>Tap chase or map</dt>
           <dd>Fly there</dd>
           <dt>Tap gimbal view</dt>
@@ -99,12 +104,12 @@
           <dd>Tap to swap with the big one</dd>
         </dl>
         <dl class="keys desk">
-          <dt><kbd>←</kbd><kbd>→</kbd></dt>
-          <dd>Roll</dd>
-          <dt><kbd>↑</kbd><kbd>↓</kbd></dt>
-          <dd>Pitch (↑ = nose down)</dd>
-          <dt><kbd>W</kbd><kbd>S</kbd></dt>
-          <dd>Throttle <span class="stick-throttle">0 %</span></dd>
+          <dt class="by-hand"><kbd>←</kbd><kbd>→</kbd></dt>
+          <dd class="by-hand">Roll</dd>
+          <dt class="by-hand"><kbd>↑</kbd><kbd>↓</kbd></dt>
+          <dd class="by-hand">Pitch (↑ = nose down)</dd>
+          <dt class="by-hand"><kbd>W</kbd><kbd>S</kbd></dt>
+          <dd class="by-hand">Throttle <span class="stick-throttle">0 %</span></dd>
           <dt class="mouse">Click chase or map</dt>
           <dd>Fly there</dd>
           <dt class="mouse">Click gimbal view</dt>
@@ -126,6 +131,12 @@
     <div id="mapview">
       <canvas id="minimap-canvas"></canvas>
       <div class="zoom">
+        <button id="minimap-follow" title="Follow the aircraft" aria-label="Follow the aircraft" hidden>
+          <svg viewBox="0 0 24 24">
+            <path d="M11 1h2v3.1A8 8 0 0 1 19.9 11H23v2h-3.1a8 8 0 0 1-6.9 6.9V23h-2v-3.1A8 8 0 0 1 4.1 13H1v-2h3.1A8 8 0 0 1 11 4.1zM12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+        </button>
         <button id="minimap-in" title="Zoom in">+</button>
         <button id="minimap-out" title="Zoom out">−</button>
       </div>

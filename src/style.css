@@ -197,6 +197,25 @@ input[type="range"] {
   height: 100%;
 }
 
+#mapview canvas {
+  touch-action: none;
+}
+
+#mapview canvas.dragging {
+  cursor: grabbing;
+}
+
+#minimap-follow {
+  color: var(--accent);
+}
+
+#minimap-follow svg {
+  display: block;
+  width: 70%;
+  margin: auto;
+  fill: currentColor;
+}
+
 #mapview .zoom {
   position: absolute;
   right: 6px;
@@ -395,6 +414,18 @@ input[type="range"] {
     padding: 7px 12px;
   }
 
+  .target {
+    grid-template-columns: 1fr 38px 64px 38px 44px;
+  }
+
+  .target button {
+    padding: 8px 0;
+  }
+
+  .target input {
+    padding: 8px 6px;
+  }
+
   .gimbal .pan {
     grid-template-columns: repeat(3, 38px);
     grid-template-rows: repeat(3, 38px);
@@ -437,7 +468,7 @@ input[type="range"] {
 
   /* No room for the map's zoom in a small window; when it's big, under the
      small windows. */
-  .window #mapview .zoom {
+  .window #mapview .zoom button:not(#minimap-follow) {
     display: none;
   }
 
@@ -609,9 +640,62 @@ kbd {
   font: 11px/1.5 ui-monospace, monospace;
 }
 
+/* What only flies the plane by hand, hidden while the autopilot flies
+   (main.ts). The sticks keep their layout, which the knobs' travel needs. */
+.autopilot .by-hand {
+  display: none;
+}
+
+.autopilot .stick {
+  visibility: hidden;
+}
+
 .stick-throttle {
   color: var(--panel-fg);
   margin-left: 4px;
+}
+
+.target {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px 46px 24px 38px;
+  align-items: center;
+  gap: 3px;
+  margin: 3px 0;
+}
+
+.target[hidden] {
+  display: none;
+}
+
+.target button {
+  padding: 4px 0;
+}
+
+.target button:disabled {
+  opacity: 0.5;
+}
+
+.target input {
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: inherit;
+  background: #23262d;
+  border: 1px solid #3c414b;
+  border-radius: 4px;
+  padding: 4px 6px;
+  min-width: 0;
+  appearance: textfield;
+}
+
+.target input::-webkit-inner-spin-button {
+  appearance: none;
+}
+
+.target .unit {
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 .gimbal {
