@@ -9,6 +9,10 @@
 # ArduPilot commit and Emscripten version): otherwise public/ardupilot/
 # comes from the cache. The Cesium ion token is the VITE_CESIUM_ION_TOKEN
 # secret; it ends up in the page, so limit it to the Pages URL in Cesium ion.
+#
+# Pages only has the latest ArduPlane, so on main each new one also becomes a
+# GitHub release, for projects that pin a build. Its tag is the date and
+# the hash of what it's built from; a hash is only released once.
 
 name: Pages
 
@@ -29,18 +33,36 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      ardupilot-hash: ${{ steps.ardupilot.outputs.hash }}
     steps:
       - uses: actions/checkout@v7
+
+      - id: ardupilot
+        env:
+          HASH: ${{ hashFiles('scripts/build-ardupilot.sh', 'scripts/gen_mavlink.py', 'ardupilot/*.patch') }}
+        run: echo "hash=$HASH" >> "$GITHUB_OUTPUT"
 
       - id: ardupilot-cache
         uses: actions/cache@v6
         with:
           path: public/ardupilot
-          key: ardupilot-${{ hashFiles('scripts/build-ardupilot.sh', 'scripts/gen_mavlink.py', 'ardupilot/*.patch') }}
+          key: ardupilot-${{ steps.ardupilot.outputs.hash }}
 
       - name: Build ArduPlane
         if: steps.ardupilot-cache.outputs.cache-hit != 'true'
         run: scripts/build-ardupilot.sh
+
+      # With its licence and where its source is: it's GPL.
+      - name: Pack ArduPlane
+        run: |
+          tar -czf arduplane-wasm.tar.gz -C public/ardupilot \
+            arduplane.js arduplane.wasm COPYING.txt SOURCE.txt patches
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: arduplane-wasm
+          path: arduplane-wasm.tar.gz
 
       - uses: actions/setup-node@v7
         with:
@@ -73,3 +95,37 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  release:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      HASH: ${{ needs.build.outputs.ardupilot-hash }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: arduplane-wasm
+
+      - name: Release ArduPlane, if it's a new build
+        run: |
+          hash=${HASH:0:12}
+          date=$(date -u +%F)
+          existing=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[] | select(.draft | not) | .tag_name')
+          if grep -E "^ardupilot-.*-$hash\$" <<< "$existing"; then
+            echo "Already released"
+            exit 0
+          fi
+          {
+            echo "ArduPlane SITL for the browser: \`arduplane.js\` and \`arduplane.wasm\`, with their licence (GPL v3 or later) and source."
+            echo
+            echo "SHA-256 of \`arduplane-wasm.tar.gz\`: \`$(sha256sum arduplane-wasm.tar.gz | cut -d ' ' -f 1)\`"
+            echo
+            tar -xzOf arduplane-wasm.tar.gz SOURCE.txt
+          } > notes.md
+          gh release create "ardupilot-$date-$hash" arduplane-wasm.tar.gz \
+            --target "$GITHUB_SHA" --title "ArduPlane $date ($hash)" --notes-file notes.md
