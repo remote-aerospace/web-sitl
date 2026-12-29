@@ -11,8 +11,8 @@
 # secret; it ends up in the page, so limit it to the Pages URL in Cesium ion.
 #
 # Pages only has the latest ArduPlane, so on main each new one also becomes a
-# GitHub release, for projects that pin a build. Its tag is the hash of what
-# it's built from; a release that exists is never replaced.
+# GitHub release, for projects that pin a build. Its tag is the date and
+# the hash of what it's built from; a hash is only released once.
 
 name: Pages
 
@@ -113,10 +113,11 @@ jobs:
 
       - name: Release ArduPlane, if it's a new build
         run: |
-          tag="ardupilot-${HASH:0:12}"
+          hash=${HASH:0:12}
+          date=$(date -u +%F)
           existing=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[] | select(.draft | not) | .tag_name')
-          if grep -qxF "$tag" <<< "$existing"; then
-            echo "$tag is already released"
+          if grep -E "^ardupilot-.*-$hash\$" <<< "$existing"; then
+            echo "Already released"
             exit 0
           fi
           {
@@ -126,5 +127,5 @@ jobs:
             echo
             tar -xzOf arduplane-wasm.tar.gz SOURCE.txt
           } > notes.md
-          gh release create "$tag" arduplane-wasm.tar.gz \
-            --target "$GITHUB_SHA" --title "ArduPlane ${HASH:0:12}" --notes-file notes.md
+          gh release create "ardupilot-$date-$hash" arduplane-wasm.tar.gz \
+            --target "$GITHUB_SHA" --title "ArduPlane $date ($hash)" --notes-file notes.md
