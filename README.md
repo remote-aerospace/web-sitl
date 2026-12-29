@@ -219,6 +219,11 @@ doesn't yet.
 commit, branch or tag). Patches in `ardupilot/`
 are applied on top.
 
+Each new build on main is also a [release](https://github.com/remote-aerospace/web-sitl/releases)
+(`ardupilot-<hash of what it's built from>`) with `arduplane-wasm.tar.gz`:
+ArduPlane, its licence, its patches and where its source is. To use ArduPlane
+in another project, pin one of those: GitHub Pages only has the latest.
+
 ## Licence
 
 Copyright (c) 2026 Remote Aero AB. `web-sitl` is released under the MIT
